@@ -1,0 +1,6 @@
+**
+!backend/
+!backend/**
+**/__pycache__/
+!pyproject.toml
+!uv.lock
