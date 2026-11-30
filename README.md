@@ -2,13 +2,23 @@
 
 Дипломный проект по поиску в коде и документации, а также автоматизации код-ревью.
 
-Запуск из корня репозитория
+## Локальный запуск
+
+Запустите Docker Desktop и Ollama на Mac. При первом запуске выполните из корня репозитория
 
 ```sh
-docker compose up --build
+ollama pull qwen2.5-coder:14b-instruct-q4_K_M
+python3 scripts/init_env.py
 ```
 
-Интерфейс доступен на [localhost:3000](http://localhost:3000). Проверка backend — `curl http://localhost:8000/health`.
+```sh
+docker compose up -d --build --wait
+docker compose exec backend python -m backend.app.smoke
+```
+
+Вторая команда отправляет вопрос в Ollama и выводит ответ, задержку и ссылку на сохранённый трейс. Для входа в Langfuse используйте `LANGFUSE_USER_EMAIL` и `LANGFUSE_USER_PASSWORD` из `.env`.
+
+[Интерфейс](http://localhost:3000) · [Langfuse](http://localhost:3001) · [Проверка backend](http://localhost:8000/health)
 
 ## Модели
 
