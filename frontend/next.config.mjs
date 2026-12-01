@@ -8,6 +8,7 @@ export default {
     return [
       { source: "/api/settings/models", destination: `${backend}/api/settings/models` },
       { source: "/api/projects/:path*", destination: `${backend}/api/projects/:path*` },
+      { source: "/api/knowledge/:path*", destination: `${backend}/api/knowledge/:path*` },
     ];
   },
 };

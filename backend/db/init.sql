@@ -12,6 +12,19 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'workspace')
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS knowledge_sources (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL CHECK (btrim(name) <> ''),
+    path text NOT NULL UNIQUE
+);
+DROP INDEX IF EXISTS knowledge_source_names;
+
+CREATE TABLE IF NOT EXISTS knowledge_excluded_documents (
+    source_id integer NOT NULL REFERENCES knowledge_sources(id) ON DELETE CASCADE,
+    path text NOT NULL,
+    PRIMARY KEY (source_id, path)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL CHECK (btrim(name) <> ''),

@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException
 
 
-def mac_request(operation: str, data: dict | None = None, *, timeout: int = 15) -> dict:
+def open_mac_response(operation: str, data: dict | None = None, *, timeout: int = 15):
     request = Request(
         os.environ["MAC_PROJECTS_URL"] + "/" + operation,
         data=json.dumps(data or {}).encode(),
@@ -16,10 +16,9 @@ def mac_request(operation: str, data: dict | None = None, *, timeout: int = 15) 
         },
     )
     try:
-        with urlopen(request, timeout=timeout) as response:
-            return json.load(response)
+        return urlopen(request, timeout=timeout)
     except HTTPError as exc:
-        if exc.code in (408, 409, 422, 503):
+        if exc.code in (403, 404, 408, 409, 422, 503):
             raise HTTPException(exc.code, json.load(exc)["detail"]) from exc
         raise HTTPException(
             502, "Проверьте настройки локального сервиса проектов на Mac."
@@ -28,3 +27,8 @@ def mac_request(operation: str, data: dict | None = None, *, timeout: int = 15) 
         raise HTTPException(
             503, "Сервис проектов на Mac недоступен. Запустите sh scripts/start.sh."
         ) from exc
+
+
+def mac_request(operation: str, data: dict | None = None, *, timeout: int = 15):
+    with open_mac_response(operation, data, timeout=timeout) as response:
+        return json.load(response)

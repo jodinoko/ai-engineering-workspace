@@ -481,6 +481,11 @@
   display: grid;
   gap: 4px;
 }
+#eng-workbench .knowledge-pdf {
+  width: 100%;
+  height: 65vh;
+  border: 0;
+}
 #eng-workbench .docline strong {
   font-size: 14px;
 }
@@ -567,17 +572,8 @@
 #eng-workbench .dialog .actions {
   justify-content: flex-end;
 }
-#eng-workbench .project-source {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#eng-workbench .project-source input {
-  flex: 1;
-  min-width: 0;
-}
-#eng-workbench .project-source button {
-  flex: none;
+#eng-workbench .removal-path {
+  overflow-wrap: anywhere;
 }
 #eng-workbench .dialog h3 {
   font-size: 19px;

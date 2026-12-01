@@ -1,183 +1,106 @@
-import { useRef, useState } from "react";
-import { Dialog, FormActions } from "../../components/ui";
+import { useState } from "react";
+import { Button, Dialog, FormActions } from "../../components/ui";
+import { request } from "../../lib/request";
+import { join, sourcesUrl } from "./api";
 
-export function ImportProject({ folders, onImport, onClose }) {
-  const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  async function submit(e) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    if (busy) return;
-    const files = [...form.elements.directory.files];
-    const directory = files[0]?.webkitRelativePath.split("/")[0];
-    if (!directory) {
-      setMessage("Выберите локальную папку с файлами.");
-      return;
-    }
-    const name = form.elements.projectName.value.trim() || directory;
-    if (folders.some((f) => f.parent === -1 && f.name.toLowerCase() === name.toLowerCase())) {
-      setMessage("Проект с таким названием уже есть. Введите другое название.");
-      return;
-    }
+export function AddEntry({ kind, source, tree, folder, onAdd, onClose }) {
+  const isFolder = kind === "folder";
+  const [name, setName] = useState("");
+  const [body, setBody] = useState("");
+  const [target, setTarget] = useState(folder);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  function close() { if (!busy) onClose(); }
+  async function readFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (file.size > 350000) { setMessage("Выберите текстовый файл до 350 КБ."); return; }
     setBusy(true);
-    setMessage("Чтение документов…");
-    const entries = [];
     try {
-      for (const file of files) {
-        if (!/\.(md|markdown|txt)$/i.test(file.name)) continue;
-        const text = await file.text();
-        if (!form.isConnected) return;
-        entries.push({
-          path: file.webkitRelativePath.split("/").slice(1, -1),
-          name: file.name,
-          parts: text.split(/\r?\n\s*\r?\n/),
-        });
-      }
-    } catch {
-      if (form.isConnected) {
-        setBusy(false);
-        setMessage("Не удалось прочитать документы. Проверьте доступ к папке и попробуйте ещё раз.");
-      }
-      return;
+      setBody(await file.text());
+      setName(file.name);
+      setMessage("");
+    } catch { setMessage("Не удалось прочитать файл."); }
+    finally { setBusy(false); }
+  }
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    let label = name.trim();
+    if (!label || label.startsWith(".") || label.includes("/")) {
+      setMessage("Введите название без пути."); return;
     }
-    onImport(name, directory, entries);
+    if (!isFolder && !body.trim()) { setMessage("Заполните текст документа."); return; }
+    if (!isFolder && !label.includes(".")) label += ".md";
+    setBusy(true);
+    setMessage("");
+    try {
+      const entry = await request(`${sourcesUrl}/${source.id}/entries`, {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Workspace-Action": "create-entry" },
+        body: JSON.stringify({ path: join(target, label), text: isFolder ? null : body }),
+      });
+      onAdd(entry.path);
+    } catch (e) { setMessage(e.message); }
+    finally { setBusy(false); }
   }
   return (
-    <Dialog title="Добавить проект" onClose={onClose}>
+    <Dialog title={isFolder ? "Новая папка" : "Добавить документ"} onClose={close}>
       <form className="stack" onSubmit={submit}>
-        <label className="field">
-          Локальная папка
-          <input
-            name="directory"
-            type="file"
-            webkitdirectory=""
-            multiple
-            required
-            disabled={busy}
-            aria-describedby="directory-help"
-          />
+        {!isFolder && <label className="field">Файл с Mac · Markdown или TXT
+          <input type="file" accept=".md,.markdown,.txt" disabled={busy} onChange={readFile} />
+        </label>}
+        <label className="field">Название
+          <input required value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
         </label>
-        <p className="meta" id="directory-help">
-          Из выбранной папки будут добавлены документы Markdown и TXT с их вложенными папками.
-        </p>
-        <label className="field">
-          Название проекта
-          <input name="projectName" maxLength={100} placeholder="По названию папки" disabled={busy} />
+        <label className="field">Где создать
+          <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={busy}>
+            {Object.keys(tree).map((p) => <option key={p} value={p}>{join(source.name, p)}</option>)}
+          </select>
         </label>
-        <span className="meta" role="status">
-          {message}
-        </span>
-        <FormActions onClose={onClose} disabled={busy}>
-          Добавить проект
-        </FormActions>
+        {!isFolder && <label className="field">Содержимое
+          <textarea required rows="3" maxLength={350000} value={body} onChange={(e) => setBody(e.target.value)} disabled={busy} />
+        </label>}
+        <p className="meta" role="status">{message || "Будет создано в выбранной папке на Mac."}</p>
+        <FormActions onClose={close} disabled={busy}>{isFolder ? "Создать папку" : "Добавить документ"}</FormActions>
       </form>
     </Dialog>
   );
 }
 
-export function AddEntry({ kind, folder, folders, path, rootOf, onAdd, onClose }) {
-  const isFolder = kind === "folder";
-  const [name, setName] = useState(""),
-    [body, setBody] = useState(""),
-    [parent, setParent] = useState(folder);
-  const [message, setMessage] = useState(""),
-    [reading, setReading] = useState(false);
-  const request = useRef(0);
-  async function readFile(e) {
-    const input = e.target,
-      file = input.files[0],
-      token = ++request.current;
-    setReading(false);
-    if (!file) return;
-    if (file.size > 350000) {
-      setMessage("Выберите текстовый файл до 350 КБ.");
-      return;
-    }
-    setReading(true);
+export function RemoveEntry({ source, path, kind, onRemove, onClose }) {
+  const [trash, setTrash] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const isFolder = kind !== "document";
+  const subject = isFolder ? "Папка со всем содержимым" : "Файл";
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
     try {
-      const text = await file.text();
-      if (input.isConnected && token === request.current) {
-        setName(file.name);
-        setBody(text);
-        setMessage("Файл прочитан локально.");
-      }
-    } catch {
-      if (token === request.current) setMessage("Не удалось прочитать файл.");
-    } finally {
-      if (token === request.current) setReading(false);
+      await request(`${sourcesUrl}/${source.id}/entries?trash=${trash}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "X-Workspace-Action": "remove-entry" },
+        body: JSON.stringify({ kind, path }),
+      });
+      onRemove();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
     }
   }
-  function submit(e) {
-    e.preventDefault();
-    const label = name.trim();
-    if (!label || (isFolder && label.includes("/"))) {
-      setMessage(isFolder ? "Введите название одной папки." : "Заполните название.");
-      return;
-    }
-    if (
-      isFolder &&
-      folders.some((f) => f.parent === parent && f.name.toLowerCase() === label.toLowerCase())
-    ) {
-      setMessage("В этом разделе уже есть папка с таким названием.");
-      return;
-    }
-    if (!isFolder && !body.trim()) {
-      setMessage("Заполните текст документа.");
-      return;
-    }
-    onAdd(label, parent, body.trim());
-  }
-  return (
-    <Dialog title={isFolder ? "Новая папка" : "Добавить документ"} onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        {!isFolder && (
-          <label className="field">
-            Файл с Mac · Markdown или TXT
-            <input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" onChange={readFile} />
-          </label>
-        )}
-        <label className="field">
-          Название
-          <input
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={isFolder ? 80 : 100}
-            placeholder={isFolder ? "Например, интеграции" : "Например, контракт API"}
-          />
-        </label>
-        <label className="field">
-          {isFolder ? "Где создать" : "Папка"}
-          <select value={parent} onChange={(e) => setParent(Number(e.target.value))}>
-            {folders.map(
-              (f, id) =>
-                rootOf(id) === rootOf(folder) && (
-                  <option key={id} value={id}>
-                    {path(id)}
-                  </option>
-                ),
-            )}
-          </select>
-        </label>
-        {!isFolder && (
-          <label className="field">
-            Содержимое
-            <textarea
-              required
-              rows="3"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder="Выберите файл или вставьте текст"
-            />
-          </label>
-        )}
-        <span className="meta" role="status">
-          {message}
-        </span>
-        <FormActions onClose={onClose} disabled={reading}>
-          {isFolder ? "Создать папку" : "Добавить документ"}
-        </FormActions>
-      </form>
-    </Dialog>
-  );
+
+  return <Dialog title={isFolder ? "Удалить папку из Базы знаний?" : "Удалить файл из Базы знаний?"}
+    onClose={() => { if (!busy) onClose(); }}>
+    <p className="removal-path">{join(source.path, path)}</p>
+    <label><input type="checkbox" checked={trash} disabled={busy}
+      onChange={(e) => setTrash(e.target.checked)} /> Также удалить из файловой системы</label>
+    <p className="meta">{subject}{trash ? " отправится в Корзину на Mac." : " останется на Mac."}</p>
+    {error && <p className="meta" role="alert">{error}</p>}
+    <div className="actions">
+      <Button disabled={busy} onClick={onClose}>Отмена</Button>
+      <Button className="btn danger" disabled={busy} onClick={remove}>Удалить</Button>
+    </div>
+  </Dialog>;
 }

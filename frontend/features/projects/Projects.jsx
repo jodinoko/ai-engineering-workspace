@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
-import { FolderGit2, FolderPlus, GitBranch } from "lucide-react";
+import { FolderGit2, GitBranch } from "lucide-react";
 import { Badge, Button, Heading, Section } from "../../components/ui";
-import AddProject from "./AddProject";
+import AddProjectButton from "../../components/AddProjectButton";
 
 export default function Projects(section) {
   const [repos, setRepos] = useState(null);
@@ -11,7 +11,6 @@ export default function Projects(section) {
   const [branches, setBranches] = useState(null);
   const [branch, setBranch] = useState(null);
   const [branchError, setBranchError] = useState("");
-  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,18 +61,18 @@ export default function Projects(section) {
     setBranchError("");
     setSelected(project);
   }
-  const addButton = (className) => (
-    <Button icon={FolderPlus} className={className} disabled={!repos} onClick={() => setAdding(true)}>
-      Добавить проект
-    </Button>
-  );
+  function projectAdded(repo) {
+    setRepos((prev) => [...prev, repo]);
+    openProject(repo);
+    section.setMenu(false);
+  }
   const sidebar = (
     <>
       <p className="kicker">Репозитории</p>
-      {addButton("btn create")}
+      <AddProjectButton endpoint="/api/projects/from-folder" disabled={!repos} onAdded={projectAdded} />
       {repos?.map((repo) => (
         <Fragment key={repo.id}>
-          <Button icon={FolderGit2} aria-expanded={selected?.id === repo.id}
+          <Button icon={FolderGit2} title={repo.source} aria-expanded={selected?.id === repo.id}
             className={"treeitem treeproject" + (selected?.id === repo.id ? " pick" : "")}
             onClick={() => openProject(selected?.id === repo.id ? null : repo)}>
             {repo.name}
@@ -116,14 +115,8 @@ export default function Projects(section) {
         <Heading title="Проекты"
           detail={listError ? "Не удалось загрузить проекты." : !repos ? "Загрузка проектов…"
             : repos.length ? "Выберите репозиторий." : "Список проектов пуст."}
-          actions={listError ? <Button onClick={() => setRefresh(refresh + 1)}>Повторить</Button> : addButton("cta")} />
+          actions={listError && <Button onClick={() => setRefresh(refresh + 1)}>Повторить</Button>} />
       )}
-      {adding && <AddProject onClose={() => setAdding(false)} onAdd={(repo) => {
-        setRepos((prev) => [...prev, repo]);
-        openProject(repo);
-        setAdding(false);
-        section.setMenu(false);
-      }} />}
     </Section>
   );
 }

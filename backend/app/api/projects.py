@@ -60,6 +60,14 @@ def pick_project_folder(x_workspace_action: Annotated[str, Header()]):
     return mac_request("pick", timeout=195)
 
 
+@router.post("/from-folder")
+def add_project_from_folder(x_workspace_action: Annotated[str, Header()]):
+    path = pick_project_folder(x_workspace_action)["path"]
+    if path is not None:
+        return add_project(NewProject(source=path))
+    return None
+
+
 @router.get("/{project_id}/branches")
 def project_branches(project_id: int):
     with psycopg.connect(connect_timeout=5, row_factory=dict_row) as conn:
