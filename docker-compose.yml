@@ -35,6 +35,8 @@ services:
       PGDATABASE: workspace
       PGUSER: workspace
       PGPASSWORD: ${WORKSPACE_DB_PASSWORD:?run scripts/init_env.py}
+      MAC_PROJECTS_URL: http://host.docker.internal:17861
+      MAC_PROJECTS_TOKEN: ${MAC_PROJECTS_TOKEN:?run scripts/init_env.py}
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5-coder:14b-instruct-q4_K_M}
       LANGFUSE_BASE_URL: http://langfuse-web:3000

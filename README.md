@@ -8,14 +8,15 @@
 
 ```sh
 ollama pull qwen2.5-coder:14b-instruct-q4_K_M
-python3 scripts/init_env.py
 ```
+
+Запустите приложение и оставьте терминал открытым для выбора папок на Mac:
 
 ```sh
-docker compose up -d --build --wait
+sh scripts/start.sh
 ```
 
-Для входа в Langfuse используйте `LANGFUSE_USER_EMAIL` и `LANGFUSE_USER_PASSWORD` из `.env`.
+В «Проекты» → «Добавить проект» → «Выбрать папку» выберите локальный Git-репозиторий. Для входа в Langfuse используйте `LANGFUSE_USER_EMAIL` и `LANGFUSE_USER_PASSWORD` из `.env`.
 
 [Интерфейс](http://localhost:3000) · [Langfuse](http://localhost:3001) · [Проверка backend](http://localhost:8000/health)
 

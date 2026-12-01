@@ -12,6 +12,13 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'workspace')
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS projects (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL CHECK (btrim(name) <> ''),
+    source text NOT NULL UNIQUE,
+    kind text NOT NULL CHECK (kind IN ('local', 'url'))
+);
+
 CREATE TABLE IF NOT EXISTS model_assignments (
     role text PRIMARY KEY CHECK (role IN ('reviewer', 'validator', 'chat', 'embedding')),
     provider text NOT NULL CHECK (btrim(provider) <> ''),
