@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Dialog, FormActions } from "./components";
+import { Dialog, FormActions } from "../../components/ui";
 
 export function ImportProject({ folders, onImport, onClose }) {
   const [busy, setBusy] = useState(false),

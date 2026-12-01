@@ -1,4 +1,4 @@
-import "./workspace.css";
+import "../styles/workspace.css";
 
 export const metadata = { title: "AI Engineering Workspace" };
 

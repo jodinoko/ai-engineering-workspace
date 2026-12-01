@@ -28,7 +28,13 @@ x-langfuse-depends-on: &langfuse-depends-on
 services:
   backend:
     build: .
+    depends_on:
+      workspace-db-init: {condition: service_completed_successfully}
     environment:
+      PGHOST: postgres
+      PGDATABASE: workspace
+      PGUSER: workspace
+      PGPASSWORD: ${WORKSPACE_DB_PASSWORD:?run scripts/init_env.py}
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5-coder:14b-instruct-q4_K_M}
       LANGFUSE_BASE_URL: http://langfuse-web:3000
@@ -69,8 +75,25 @@ services:
     depends_on: *langfuse-depends-on
     environment: *langfuse-environment
 
+  workspace-db-init:
+    image: postgres:17-alpine
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGUSER: langfuse
+      PGDATABASE: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      WORKSPACE_DB_PASSWORD: ${WORKSPACE_DB_PASSWORD:?run scripts/init_env.py}
+    volumes:
+      - ./backend/db/init.sql:/init.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/init.sql"]
+
   postgres:
     image: postgres:17-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: langfuse
       POSTGRES_USER: langfuse

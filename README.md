@@ -13,10 +13,9 @@ python3 scripts/init_env.py
 
 ```sh
 docker compose up -d --build --wait
-docker compose exec backend python -m backend.app.smoke
 ```
 
-Вторая команда отправляет вопрос в Ollama и выводит ответ, задержку и ссылку на сохранённый трейс. Для входа в Langfuse используйте `LANGFUSE_USER_EMAIL` и `LANGFUSE_USER_PASSWORD` из `.env`.
+Для входа в Langfuse используйте `LANGFUSE_USER_EMAIL` и `LANGFUSE_USER_PASSWORD` из `.env`.
 
 [Интерфейс](http://localhost:3000) · [Langfuse](http://localhost:3001) · [Проверка backend](http://localhost:8000/health)
 

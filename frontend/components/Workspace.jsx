@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Folders, MessagesSquare, Settings2 } from "lucide-react";
+import Chat from "../features/chat/Chat";
+import Knowledge from "../features/knowledge/Knowledge";
+import Projects from "../features/projects/Projects";
+import Settings from "../features/settings/ModelSettings";
+import { Button } from "./ui";
+
+const sections = [
+  ["git", "Проекты", Folders],
+  ["docs", "База знаний", BookOpen],
+  ["chat", "Чат", MessagesSquare],
+];
+
+export default function Workspace() {
+  const [page, setPage] = useState("git"),
+    [menu, setMenu] = useState(false);
+  const [profile, setProfile] = useState(false),
+    [settings, setSettings] = useState(false);
+  const [status, setStatus] = useState("");
+  const avatar = useRef(null),
+    profileMenu = useRef(null);
+  useEffect(() => {
+    if (!profile) return;
+    const outside = (e) => {
+      if (!profileMenu.current?.contains(e.target)) setProfile(false);
+    };
+    const escape = (e) => {
+      if (e.key === "Escape") {
+        setProfile(false);
+        avatar.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [profile]);
+  function navigate(p) {
+    setPage(p);
+    setMenu(false);
+    setProfile(false);
+  }
+  function closeSettings() {
+    setSettings(false);
+    avatar.current?.focus();
+  }
+  function settingsSaved() {
+    setStatus("Настройки моделей сохранены.");
+    closeSettings();
+  }
+  const section = { menu, setMenu };
+  return (
+    <div
+      id="eng-workbench"
+      onClick={() => {
+        if (status) setStatus("");
+      }}
+    >
+      <div className="frame">
+        <nav className="rail" aria-label="Разделы рабочего пространства">
+          <div className="logo" aria-label="AI Engineering Workspace">
+            /w
+          </div>
+          {sections.map(([id, label, Icon]) => (
+            <Button
+              key={id}
+              className="railbtn"
+              icon={Icon}
+              aria-current={page === id ? "page" : undefined}
+              onClick={() => navigate(id)}
+            >
+              {label}
+            </Button>
+          ))}
+          <div className="profilewrap" ref={profileMenu}>
+            <button
+              type="button"
+              className="avatar"
+              ref={avatar}
+              aria-label="Меню профиля"
+              aria-expanded={profile}
+              onClick={() => setProfile(!profile)}
+            >
+              Ю
+            </button>
+            {profile && (
+              <div className="pop">
+                <Button
+                  className="contextbtn"
+                  icon={Settings2}
+                  onClick={() => {
+                    setProfile(false);
+                    setSettings(true);
+                  }}
+                >
+                  Настройки
+                </Button>
+              </div>
+            )}
+          </div>
+        </nav>
+        <Projects {...section} active={page === "git"} />
+        <Knowledge {...section} active={page === "docs"} />
+        <Chat {...section} active={page === "chat"} />
+        {settings && <Settings onSaved={settingsSaved} onClose={closeSettings} />}
+        {status && (
+          <div className="settings-status notice" role="status">
+            {status}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

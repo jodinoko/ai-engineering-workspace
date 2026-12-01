@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FolderGit2, FolderPlus } from "lucide-react";
-import { Button, Dialog, FormActions, Heading, Section } from "./components";
+import { Button, Dialog, FormActions, Heading, Section } from "../../components/ui";
 
 function AddProject({ repos, onAdd, onClose }) {
   const [error, setError] = useState("");

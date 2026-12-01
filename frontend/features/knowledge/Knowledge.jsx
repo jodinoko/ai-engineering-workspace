@@ -11,8 +11,8 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { Badge, Button, Dialog, Heading, Section } from "./components";
-import { AddEntry, ImportProject } from "./knowledge-forms";
+import { Badge, Button, Dialog, Heading, Section } from "../../components/ui";
+import { AddEntry, ImportProject } from "./KnowledgeForms";
 
 export default function Knowledge(section) {
   const [docs, setDocs] = useState([]);

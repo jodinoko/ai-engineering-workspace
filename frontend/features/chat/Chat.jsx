@@ -1,4 +1,4 @@
-import { Heading, Section } from "./components";
+import { Heading, Section } from "../../components/ui";
 
 export default function Chat(section) {
   return (

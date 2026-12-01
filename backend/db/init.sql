@@ -1,0 +1,28 @@
+\getenv workspace_password WORKSPACE_DB_PASSWORD
+SELECT format('CREATE ROLE workspace LOGIN PASSWORD %L', :'workspace_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'workspace')
+\gexec
+
+SELECT 'CREATE DATABASE workspace OWNER workspace'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'workspace')
+\gexec
+
+\setenv PGPASSWORD :workspace_password
+\connect workspace workspace
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS model_assignments (
+    role text PRIMARY KEY CHECK (role IN ('reviewer', 'validator', 'chat', 'embedding')),
+    provider text NOT NULL CHECK (btrim(provider) <> ''),
+    model text NOT NULL CHECK (btrim(model) <> '')
+);
+
+INSERT INTO model_assignments (role, provider, model) VALUES
+    ('reviewer',  'ollama',  'qwen2.5-coder:14b-instruct-q4_K_M'),
+    ('validator', 'deepseek', 'deepseek-flash'),
+    ('chat',      'ollama',  'qwen2.5-coder:14b-instruct-q4_K_M'),
+    ('embedding', 'ollama',  'qwen3-embedding:4b')
+ON CONFLICT (role) DO NOTHING;
+
+COMMIT;
