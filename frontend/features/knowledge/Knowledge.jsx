@@ -1,14 +1,16 @@
-import { Fragment, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, FolderRoot, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, FolderRoot, MessagesSquare, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Heading, Section } from "../../components/ui";
 import AddProjectButton from "../../components/AddProjectButton";
 import { request } from "../../lib/request";
+import { ChatPanel, knowledgeScope } from "../chat/Chat";
 import { AddEntry, RemoveEntry } from "./KnowledgeForms";
 import DocumentSearch from "./DocumentSearch";
 import DocumentView from "./DocumentView";
 import { filename, join, parent, sourcesUrl } from "./api";
 
-export default function Knowledge(section) {
+export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, drafts, onDraft, ...section }) {
+  const askButton = useRef(null);
   const [sources, setSources] = useState([]);
   const [trees, setTrees] = useState({});
   const [selection, setSelection] = useState(null);
@@ -64,6 +66,7 @@ export default function Knowledge(section) {
       return next;
     });
     setSelection({ sourceId: s.id, type, path, anchor });
+    if (panelScope) onAsk(knowledgeScope(s, path, type === "doc" ? "document" : "folder"));
     setTreeError("");
     setNotice("");
     section.setMenu(false);
@@ -100,16 +103,25 @@ export default function Knowledge(section) {
     } else {
       setSources((prev) => prev.filter((s) => s.id !== sourceId));
       setSelection(null);
+      onClosePanel();
     }
     refresh();
   }
   const sidebar = <>
     <AddProjectButton endpoint={sourcesUrl} onAdded={sourceAdded} />
     <Button icon={Search} className={"treeitem" + (selection?.type === "search" ? " pick" : "")}
-      onClick={() => { setSelection({ type: "search" }); section.setMenu(false); setNotice(""); }}>Поиск документов</Button>
+      onClick={() => { onClosePanel(); setSelection({ type: "search" }); section.setMenu(false); setNotice(""); }}>Поиск документов</Button>
     <div className="sideblock"><p className="kicker">Проекты</p>{sources.map((s) => folderNode(s, ""))}</div>
   </>;
-  return <Section {...section} title="База знаний" sidebar={sidebar} notice={notice}
+  return <><Section {...section} title="База знаний" sidebar={sidebar} notice={notice}
+    barAction={source && <button ref={askButton} type="button" className="btn" aria-expanded={!!panelScope}
+      aria-controls={panelScope ? "knowledge-chat" : undefined}
+      onClick={() => {
+        if (panelScope) onClosePanel();
+        else onAsk(knowledgeScope(source, current, doc ? "document" : "folder"));
+      }}>
+      <MessagesSquare aria-hidden="true" />Спросить
+    </button>}
     crumb={source ? [source.name, current].filter(Boolean).join(" / ") : selection?.type === "search" ? "Поиск" : ""}>
     {selection?.type === "search" ? <DocumentSearch sources={sources} onOpen={open} /> : !source ? (
       <Heading title="База знаний" detail={sources.length ? "Выберите папку проекта." : "Добавьте локальную папку с документами."} />
@@ -143,5 +155,11 @@ export default function Knowledge(section) {
       }} />}
     {dialog === "remove" && source && <RemoveEntry source={source} path={current}
       kind={doc ? "document" : current ? "folder" : "source"} onClose={() => setDialog(null)} onRemove={entryRemoved} />}
-  </Section>;
+  </Section>
+    {section.active && source && panelScope && <ChatPanel scope={panelScope} drafts={drafts} onDraft={onDraft}
+      onExpand={onExpand} onClose={() => {
+        onClosePanel();
+        askButton.current?.focus({ preventScroll: true });
+      }} />}
+  </>;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Folders, MessagesSquare, Settings2 } from "lucide-react";
-import Chat from "../features/chat/Chat";
+import Chat, { allKnowledge } from "../features/chat/Chat";
 import Knowledge from "../features/knowledge/Knowledge";
 import Projects from "../features/projects/Projects";
 import Settings from "../features/settings/ModelSettings";
@@ -20,6 +20,9 @@ export default function Workspace() {
   const [profile, setProfile] = useState(false),
     [settings, setSettings] = useState(false);
   const [status, setStatus] = useState("");
+  const [chatScope, setChatScope] = useState(allKnowledge);
+  const [panelScope, setPanelScope] = useState(null);
+  const [drafts, setDrafts] = useState({});
   const avatar = useRef(null),
     profileMenu = useRef(null);
   useEffect(() => {
@@ -41,9 +44,22 @@ export default function Workspace() {
     };
   }, [profile]);
   function navigate(p) {
+    if (p === "chat" && page === "docs" && panelScope) setChatScope(panelScope);
     setPage(p);
     setMenu(false);
     setProfile(false);
+  }
+  function ask(scope) {
+    setPanelScope(scope);
+    setChatScope(scope);
+  }
+  function editDraft(scope, text) {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (text) next[scope.id] = { scope, text };
+      else delete next[scope.id];
+      return next;
+    });
   }
   function closeSettings() {
     setSettings(false);
@@ -105,8 +121,10 @@ export default function Workspace() {
           </div>
         </nav>
         <Projects {...section} active={page === "git"} />
-        <Knowledge {...section} active={page === "docs"} />
-        <Chat {...section} active={page === "chat"} />
+        <Knowledge {...section} active={page === "docs"} panelScope={panelScope} onAsk={ask}
+          drafts={drafts} onDraft={editDraft} onExpand={() => navigate("chat")} onClosePanel={() => setPanelScope(null)} />
+        <Chat {...section} active={page === "chat"} scope={chatScope} onSelect={setChatScope}
+          drafts={drafts} onDraft={editDraft} onBack={panelScope?.id === chatScope.id ? () => navigate("docs") : null} />
         {settings && <Settings onSaved={settingsSaved} onClose={closeSettings} />}
         {status && (
           <div className="settings-status notice" role="status">

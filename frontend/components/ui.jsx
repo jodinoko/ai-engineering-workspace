@@ -26,14 +26,14 @@ export function Heading({ title, detail, actions }) {
   );
 }
 
-export function Section({ active, title, crumb, sidebar, menu, setMenu, children, notice }) {
+export function Section({ active, title, crumb, sidebar, menu, setMenu, children, notice, barAction }) {
   return (
     <>
       <aside hidden={!active} className={`context ${menu ? "open" : ""}`} aria-label={`Навигация · ${title}`}>
         {sidebar}
       </aside>
       <main hidden={!active} className="main">
-        <div className="bar">
+        <div className={barAction ? "bar with-action" : "bar"}>
           <Button icon={PanelLeft} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             Обзор
           </Button>
@@ -41,6 +41,7 @@ export function Section({ active, title, crumb, sidebar, menu, setMenu, children
             Workspace  /  {title}
             {crumb && `  /  ${crumb}`}
           </span>
+          {barAction}
         </div>
         <div className="body">{children}</div>
         <div className="notice" role="status">
