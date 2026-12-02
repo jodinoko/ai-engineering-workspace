@@ -3,8 +3,21 @@ import { Button, Heading } from "../../components/ui";
 import { request } from "../../lib/request";
 import { filename, join, parent, sourcesUrl } from "./api";
 import { DocumentStatus } from "./IndexStatus";
+import FragmentSearch from "./FragmentSearch";
 
-export default function DocumentSearch({ sources, index, onOpen }) {
+export default function DocumentSearch(props) {
+  const [mode, setMode] = useState("fragments");
+  return <>
+    <Heading title="Поиск документов" />
+    <div className="tabs" role="group" aria-label="Режим поиска">
+      <Button className="tab" aria-pressed={mode === "fragments"} onClick={() => setMode("fragments")}>По фрагментам</Button>
+      <Button className="tab" aria-pressed={mode === "files"} onClick={() => setMode("files")}>По файлам</Button>
+    </div>
+    {mode === "fragments" ? <FragmentSearch {...props} /> : <FileSearch {...props} />}
+  </>;
+}
+
+function FileSearch({ sources, index, onOpen }) {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -24,8 +37,7 @@ export default function DocumentSearch({ sources, index, onOpen }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, sources]);
   return <>
-    <Heading title="Поиск документов" detail="По названию файлов и тексту Markdown и TXT" />
-    <label className="field">Запрос<input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+    <label className="field">Название файла или текст Markdown и TXT<input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} /></label>
     <div className="stack">
       <span className="meta" role="status">{result ? "Найдено документов: " + result.hits.length : "Поиск…"}</span>
       {result?.errors.map((e) => <p key={e} className="meta">{e}</p>)}

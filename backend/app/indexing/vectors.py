@@ -2,10 +2,9 @@ import hashlib
 import json
 import os
 from itertools import batched
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from uuid import NAMESPACE_URL, uuid5
 
+from ..http_client import request_json
 from .chunks import document_chunks
 
 BATCH_SIZE = 16
@@ -15,37 +14,9 @@ def collection_name(model: str) -> str:
     return "knowledge_" + hashlib.sha256(model.encode()).hexdigest()
 
 
-def _request(service, method, url, data=None, *, timeout=60, ignore_status=None):
-    request = Request(
-        url,
-        method=method,
-        data=json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
-        if data is not None
-        else None,
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        exc.close()
-        if exc.code == ignore_status:
-            return None
-        raise RuntimeError(
-            f"Ошибка HTTP {exc.code} при обращении к {service}."
-        ) from exc
-    except (TimeoutError, URLError, OSError) as exc:
-        raise RuntimeError(f"Сервис {service} недоступен.") from exc
-    except ValueError as exc:
-        raise RuntimeError(f"Некорректный ответ от {service}.") from exc
-    if not isinstance(result, dict):
-        raise RuntimeError(f"Некорректный ответ от {service}.")
-    return result
-
-
 def _qdrant(method, path, data=None, *, ignore_status=None):
     url = os.environ["QDRANT_URL"].rstrip("/") + "/collections/" + path
-    response = _request("Qdrant", method, url, data, ignore_status=ignore_status)
+    response = request_json("Qdrant", method, url, data, ignore_status=ignore_status)
     if response is None:
         return None
     if response.get("status") != "ok" or response.get("result") is None:
@@ -58,18 +29,18 @@ def _ensure_collection(collection: str, size: int):
     info = _qdrant("GET", collection, ignore_status=404)
     if info is None:
         # Another document using this model can create the collection concurrently.
-        if _qdrant("PUT", collection, {"vectors": vectors}, ignore_status=409) is True:
-            return
+        _qdrant("PUT", collection, {"vectors": vectors}, ignore_status=409)
         info = _qdrant("GET", collection)
     config = info["config"]["params"]["vectors"]
     if config.get("size") != size or config.get("distance") != "Cosine":
         raise RuntimeError(
             "Параметры коллекции Qdrant не соответствуют модели эмбеддингов."
         )
+    _ensure_text_index(collection, info)
 
 
 def _embed(model: str, texts: list[str]) -> list[list[float]]:
-    response = _request(
+    response = request_json(
         "Ollama",
         "POST",
         os.environ["OLLAMA_BASE_URL"].rstrip("/") + "/api/embed",
@@ -89,6 +60,68 @@ def _embed(model: str, texts: list[str]) -> list[list[float]]:
 def _confirm_write(result):
     if not isinstance(result, dict) or result.get("status") != "completed":
         raise RuntimeError("Qdrant не подтвердил завершение записи.")
+
+
+def _ensure_text_index(collection, info):
+    params = info["payload_schema"].get("text", {}).get("params", {})
+    if not params.get("scoring"):
+        # Qdrant builds this index from the payload, including previously indexed documents.
+        _confirm_write(
+            _qdrant(
+                "PUT",
+                collection + "/index?wait=true",
+                {
+                    "field_name": "text",
+                    "field_schema": {
+                        "type": "text",
+                        "tokenizer": "word",
+                        "scoring": {"type": "bm25"},
+                    },
+                },
+            )
+        )
+
+
+def search_chunks(collection, model, documents, query, limit):
+    _ensure_text_index(collection, _qdrant("GET", collection))
+    allowed = {
+        "should": [
+            {
+                "must": [
+                    {"key": key, "match": {"value": doc[key]}}
+                    for key in ("source_id", "path", "version")
+                ]
+            }
+            for doc in documents
+        ]
+    }
+    embedding_input = query
+    if model.split(":")[0] == "qwen3-embedding":
+        embedding_input = (
+            "Instruct: Retrieve technical documentation passages that answer the query.\nQuery: "
+            + query
+        )
+    vector = _embed(model, [embedding_input])[0]
+    candidates = max(20, limit * 3)
+    result = _qdrant(
+        "POST",
+        collection + "/points/query",
+        {
+            "prefetch": [
+                {
+                    "query": {"text": query},
+                    "using": "text",
+                    "filter": allowed,
+                    "limit": candidates,
+                },
+                {"query": vector, "filter": allowed, "limit": candidates},
+            ],
+            "query": {"rrf": {"k": 60}},
+            "limit": limit,
+            "with_payload": ["source_id", "path", "version", "chunk", "page", "text"],
+        },
+    )
+    return [point["payload"] for point in result["points"]]
 
 
 def stage_document(

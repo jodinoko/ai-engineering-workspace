@@ -2,7 +2,7 @@ const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
 
 export default {
   output: "standalone",
-  experimental: { proxyTimeout: 205_000 },
+  experimental: { proxyTimeout: 450_000 },
   devIndicators: false,
   async rewrites() {
     return [

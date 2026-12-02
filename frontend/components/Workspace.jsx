@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Folders, MessagesSquare, Settings2 } from "lucide-react";
 import Chat, { allKnowledge } from "../features/chat/Chat";
+import useDocumentChat from "../features/chat/useDocumentChat";
 import Knowledge from "../features/knowledge/Knowledge";
 import { IndexProgress, useIndexJobs } from "../features/knowledge/IndexProgress";
 import Projects from "../features/projects/Projects";
@@ -24,7 +25,7 @@ export default function Workspace() {
   const [modelRevision, setModelRevision] = useState(0);
   const [chatScope, setChatScope] = useState(allKnowledge);
   const [panelScope, setPanelScope] = useState(null);
-  const [drafts, setDrafts] = useState({});
+  const chat = useDocumentChat();
   const indexing = useIndexJobs();
   const avatar = useRef(null),
     profileMenu = useRef(null);
@@ -55,14 +56,6 @@ export default function Workspace() {
   function ask(scope) {
     setPanelScope(scope);
     setChatScope(scope);
-  }
-  function editDraft(scope, text) {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      if (text) next[scope.id] = { scope, text };
-      else delete next[scope.id];
-      return next;
-    });
   }
   function closeSettings() {
     setSettings(false);
@@ -126,9 +119,9 @@ export default function Workspace() {
         </nav>
         <Projects {...section} active={page === "git"} />
         <Knowledge {...section} active={page === "docs"} indexing={indexing} modelRevision={modelRevision} panelScope={panelScope} onAsk={ask}
-          drafts={drafts} onDraft={editDraft} onExpand={() => navigate("chat")} onClosePanel={() => setPanelScope(null)} />
+          chat={chat} onExpand={() => navigate("chat")} onClosePanel={() => setPanelScope(null)} />
         <Chat {...section} active={page === "chat"} scope={chatScope} onSelect={setChatScope}
-          drafts={drafts} onDraft={editDraft} onBack={panelScope?.id === chatScope.id ? () => navigate("docs") : null} />
+          chat={chat} onBack={panelScope?.id === chatScope.id ? () => navigate("docs") : null} />
         {settings && <Settings onSaved={settingsSaved} onClose={closeSettings} />}
         {status && (
           <div className="settings-status notice" role="status">

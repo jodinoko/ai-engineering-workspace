@@ -11,7 +11,7 @@ import { DocumentStatus, FolderCheckbox, FolderStatus } from "./IndexStatus";
 import useKnowledgeIndex from "./useKnowledgeIndex";
 import { filename, join, parent, sourcesUrl } from "./api";
 
-export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, onClosePanel, onExpand, drafts, onDraft, ...section }) {
+export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, onClosePanel, onExpand, chat, ...section }) {
   const askButton = useRef(null);
   const [sources, setSources] = useState([]);
   const [trees, setTrees] = useState({});
@@ -56,7 +56,7 @@ export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, 
     return () => controller.abort();
   }, [sourceId, section.active, revision]);
 
-  function open(s, type, path = "", anchor = null, toggle = false) {
+  function open(s, type, path = "", anchor = null, toggle = false, fromSearch = false) {
     const dir = type === "doc" ? parent(path) : path;
     const key = s.id + ":" + dir;
     setExpanded((prev) => {
@@ -70,7 +70,7 @@ export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, 
         next[key] = !prev[key];
       return next;
     });
-    setSelection({ sourceId: s.id, type, path, anchor });
+    setSelection({ sourceId: s.id, type, path, anchor, fromSearch });
     if (panelScope) onAsk(knowledgeScope(s, path, type === "doc" ? "document" : "folder"));
     setTreeError("");
     setNotice("");
@@ -159,7 +159,14 @@ export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, 
       {Array.from(index.bySource.values()).filter((s) => s.error).map((s) =>
         <div key={s.id} className="index-warning">{s.name} · {s.error}</div>)}
     </div>
-    {selection?.type === "search" ? <DocumentSearch sources={sources} index={index.bySource} onOpen={open} /> : !source ? (
+    {(selection?.type === "search" || selection?.fromSearch) && <div className="stack" hidden={selection.type !== "search"}>
+      <DocumentSearch key={modelRevision} sources={sources} index={index.bySource}
+        onOpen={(s, type, path, anchor) => open(s, type, path, anchor, false, true)} />
+    </div>}
+    {selection?.fromSearch && <div><Button className="link" onClick={() => { onClosePanel(); setSelection({ type: "search" }); }}>
+      ← К результатам поиска
+    </Button></div>}
+    {selection?.type === "search" ? null : !source ? (
       <Heading title="База знаний" detail={sources.length ? "Выберите папку проекта." : "Добавьте локальную папку с документами."} />
     ) : <>
       <Heading title={current ? filename(current) : source.name}
@@ -200,7 +207,7 @@ export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, 
     {dialog === "remove" && source && <RemoveEntry source={source} path={current}
       kind={doc ? "document" : current ? "folder" : "source"} onClose={() => setDialog(null)} onRemove={entryRemoved} />}
   </Section>
-    {section.active && source && panelScope && <ChatPanel scope={panelScope} drafts={drafts} onDraft={onDraft}
+    {section.active && source && panelScope && <ChatPanel scope={panelScope} chat={chat}
       onExpand={onExpand} onClose={() => {
         onClosePanel();
         askButton.current?.focus({ preventScroll: true });

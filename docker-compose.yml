@@ -39,6 +39,7 @@ services:
       MAC_PROJECTS_URL: http://host.docker.internal:17861
       MAC_PROJECTS_TOKEN: ${MAC_PROJECTS_TOKEN:?run scripts/init_env.py}
       OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       QDRANT_URL: http://qdrant:6333
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5-coder:14b-instruct-q4_K_M}
       LANGFUSE_BASE_URL: http://langfuse-web:3000
