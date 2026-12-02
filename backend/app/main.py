@@ -1,12 +1,28 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from .api.health import router as health_router
+from .api.indexing import router as indexing_router
 from .api.knowledge import router as knowledge_router
 from .api.model_settings import router as model_settings_router
 from .api.projects import router as projects_router
+from .indexing.worker import start_worker
 
-app = FastAPI(title="AI Engineering Workspace")
+
+@asynccontextmanager
+async def lifespan(app):
+    stop, thread = start_worker()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=1)
+
+
+app = FastAPI(title="AI Engineering Workspace", lifespan=lifespan)
 app.include_router(health_router)
+app.include_router(indexing_router)
 app.include_router(knowledge_router)
 app.include_router(model_settings_router)
 app.include_router(projects_router)

@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FilePlus2, FileText, Folder, FolderPlus, FolderRoot, MessagesSquare, RefreshCw, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Heading, Section } from "../../components/ui";
+import { Button, Heading, Section } from "../../components/ui";
 import AddProjectButton from "../../components/AddProjectButton";
 import { request } from "../../lib/request";
 import { ChatPanel, knowledgeScope } from "../chat/Chat";
 import { AddEntry, RemoveEntry } from "./KnowledgeForms";
 import DocumentSearch from "./DocumentSearch";
 import DocumentView from "./DocumentView";
+import { DocumentStatus, FolderCheckbox, FolderStatus } from "./IndexStatus";
+import useKnowledgeIndex from "./useKnowledgeIndex";
 import { filename, join, parent, sourcesUrl } from "./api";
 
-export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, drafts, onDraft, ...section }) {
+export default function Knowledge({ indexing, modelRevision, panelScope, onAsk, onClosePanel, onExpand, drafts, onDraft, ...section }) {
   const askButton = useRef(null);
   const [sources, setSources] = useState([]);
   const [trees, setTrees] = useState({});
@@ -26,6 +28,9 @@ export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, d
   const current = selection?.path || "";
   const folder = doc ? parent(current) : current;
   const contents = tree?.[folder];
+  const index = useKnowledgeIndex({ active: section.active, revision, modelRevision }, indexing);
+  const sourceIndex = index.bySource.get(sourceId);
+  const currentDoc = doc && sourceIndex?.documents.get(current);
 
   useEffect(() => {
     if (!section.active) return;
@@ -71,21 +76,39 @@ export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, d
     setNotice("");
     section.setMenu(false);
   }
+  function folderCheckbox(s, path) {
+    const indexedSource = index.bySource.get(s.id);
+    const stats = indexedSource?.folders.get(path);
+    return <FolderCheckbox eligible={stats?.eligible} selected={stats?.selected}
+      disabled={index.disabled || !!indexedSource?.error} label={"Выбрать для индексации · " + join(s.name, path)}
+      onChange={(value) => index.toggle(s.id, path, value)} />;
+  }
+  function documentRow(s, path, compact = false) {
+    return <Button key={path} icon={FileText} aria-label={filename(path)}
+      className={"treeitem index-entry" + (s.id === sourceId && doc && current === path ? " pick" : "")}
+      onClick={() => open(s, "doc", path)}>
+      <span className="index-entry-name">{filename(path)}</span>
+      <DocumentStatus doc={index.bySource.get(s.id)?.documents.get(path)} compact={compact} />
+    </Button>;
+  }
   function folderNode(s, path) {
     const key = s.id + ":" + path;
     const entries = trees[s.id]?.[path];
     const Icon = path ? Folder : FolderRoot;
     return <Fragment key={key}>
-      <Button icon={expanded[key] ? ChevronDown : ChevronRight} aria-expanded={!!expanded[key]} title={path || s.path}
-        className={"treeitem" + (!path ? " treeproject" : "") + (s.id === sourceId && !doc && path === current ? " pick" : "")}
-        onClick={() => open(s, "folder", path, null, true)}>
-        <Icon />{path ? filename(path) : s.name}
-      </Button>
+      <div className="index-folder-row">
+        {folderCheckbox(s, path)}
+        <Button icon={expanded[key] ? ChevronDown : ChevronRight} aria-expanded={!!expanded[key]} title={path || s.path}
+          aria-label={path ? filename(path) : s.name}
+          className={"treeitem index-entry" + (!path ? " treeproject" : "") + (s.id === sourceId && !doc && path === current ? " pick" : "")}
+          onClick={() => open(s, "folder", path, null, true)}>
+          <Icon /><span className="index-entry-name">{path ? filename(path) : s.name}</span>
+          <FolderStatus source={index.bySource.get(s.id)} path={path} compact />
+        </Button>
+      </div>
       {expanded[key] && entries && <div className="indent">
         {entries.folders.map((name) => folderNode(s, join(path, name)))}
-        {entries.documents.map((name) => <Button key={name} icon={FileText}
-          className={"treeitem" + (s.id === sourceId && doc && current === join(path, name) ? " pick" : "")}
-          onClick={() => open(s, "doc", join(path, name))}>{name}</Button>)}
+        {entries.documents.map((name) => documentRow(s, join(path, name), true))}
       </div>}
     </Fragment>;
   }
@@ -123,11 +146,25 @@ export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, d
       <MessagesSquare aria-hidden="true" />Спросить
     </button>}
     crumb={source ? [source.name, current].filter(Boolean).join(" / ") : selection?.type === "search" ? "Поиск" : ""}>
-    {selection?.type === "search" ? <DocumentSearch sources={sources} onOpen={open} /> : !source ? (
+    <div className="index-actions">
+      <label><FolderCheckbox eligible={index.eligible} selected={index.selected} disabled={index.disabled}
+        label="Выбрать всё для индексации" onChange={(value) => index.toggle(null, "", value)} />
+        Выбрать всё для индексации</label>
+      <Button className="cta" disabled={index.disabled || !index.selected} onClick={index.submit}>
+        Проиндексировать ({index.selected})
+      </Button>
+      {index.loading && <span className="meta" role="status">Обновляем статусы…</span>}
+      {index.message && <span className="meta" role="status">{index.message}</span>}
+      {index.error && <div role="alert" className="index-warning">{index.error} <Button onClick={index.reload}>Повторить</Button></div>}
+      {Array.from(index.bySource.values()).filter((s) => s.error).map((s) =>
+        <div key={s.id} className="index-warning">{s.name} · {s.error}</div>)}
+    </div>
+    {selection?.type === "search" ? <DocumentSearch sources={sources} index={index.bySource} onOpen={open} /> : !source ? (
       <Heading title="База знаний" detail={sources.length ? "Выберите папку проекта." : "Добавьте локальную папку с документами."} />
     ) : <>
       <Heading title={current ? filename(current) : source.name}
-        detail={doc ? <><Folder />{folder || source.name} · <Badge>Не проиндексирован</Badge></> : join(source.path, folder)}
+        detail={doc ? <><Folder />{folder || source.name} · <DocumentStatus doc={currentDoc} /></> :
+          <>{join(source.path, folder)} · {folderCheckbox(source, folder)} <FolderStatus source={sourceIndex} path={folder} /></>}
         actions={<div className="actions">
           <Button icon={RefreshCw} onClick={refresh}>Обновить</Button>
           {!doc && <Button icon={FolderPlus} disabled={!contents} onClick={() => setDialog("folder")}>Новая папка</Button>}
@@ -139,13 +176,20 @@ export default function Knowledge({ panelScope, onAsk, onClosePanel, onExpand, d
           <div className="panel"><div className="panelhead"><FileText />Содержимое документа</div>
             <DocumentView key={sourceId + ":" + current + ":" + revision} source={sourceId} path={current} anchor={selection.anchor} />
           </div>
-          <span className="meta">Индексация RAG не подключена.</span>
+          {currentDoc?.error && <p className="danger" role="alert">{currentDoc.error}</p>}
         </> : <p className="empty">Документ недоступен.</p>) :
         !contents ? <p className="empty">Папка недоступна на Mac.</p> :
         !contents.folders.length && !contents.documents.length ? <p className="empty">Папка пуста.</p> : (
           <div className="stack">
-            {contents.folders.map((n) => <Button key={n} className="treeitem" icon={Folder} onClick={() => open(source, "folder", join(folder, n))}>{n}</Button>)}
-            {contents.documents.map((n) => <Button key={n} className="treeitem" icon={FileText} onClick={() => open(source, "doc", join(folder, n))}>{n}</Button>)}
+            {contents.folders.map((n) => {
+              const path = join(folder, n);
+              return <div key={n} className="index-folder-row">{folderCheckbox(source, path)}
+                <Button className="treeitem index-entry" icon={Folder} aria-label={n} onClick={() => open(source, "folder", path)}>
+                  <span className="index-entry-name">{n}</span><FolderStatus source={sourceIndex} path={path} />
+                </Button>
+              </div>;
+            })}
+            {contents.documents.map((n) => documentRow(source, join(folder, n)))}
           </div>
         )}
     </>}

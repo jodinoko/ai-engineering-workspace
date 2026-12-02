@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Button, Heading } from "../../components/ui";
 import { request } from "../../lib/request";
 import { filename, join, parent, sourcesUrl } from "./api";
+import { DocumentStatus } from "./IndexStatus";
 
-export default function DocumentSearch({ sources, onOpen }) {
+export default function DocumentSearch({ sources, index, onOpen }) {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function DocumentSearch({ sources, onOpen }) {
       {result?.hits.map((h) => <Button key={h.source.id + ":" + h.path} className="docline"
         onClick={() => onOpen(h.source, "doc", h.path, h.index)}>
         <strong>{filename(h.path)}</strong><span className="meta">{join(h.source.name, parent(h.path))}</span>
+        <DocumentStatus doc={index.get(h.source.id)?.documents.get(h.path)} />
         {h.snippet && <span>{h.snippet}</span>}
       </Button>)}
     </div>

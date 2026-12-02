@@ -60,8 +60,9 @@
   outline-offset: 2px;
 }
 #eng-workbench .frame {
+  --sidebar-width: 282.5px;
   display: grid;
-  grid-template-columns: max-content 194px minmax(0, 1fr);
+  grid-template-columns: max-content var(--sidebar-width) minmax(0, 1fr);
   min-height: 540px;
   position: relative;
 }
@@ -629,7 +630,7 @@
 }
 @container (max-width:760px) {
   #eng-workbench .frame {
-    grid-template-columns: max-content 158px minmax(0, 1fr);
+    --sidebar-width: 237.5px;
   }
   #eng-workbench .rail {
     padding-inline: 3px;
@@ -771,8 +772,10 @@ body {
   background: var(--base);
 }
 
-#eng-workbench .frame:has(> .knowledge-chat) {
-  grid-template-columns: max-content 194px minmax(0, 1fr) clamp(300px, 28vw, 440px);
+@container (width > 960px) {
+  #eng-workbench .frame:has(> .knowledge-chat) {
+    grid-template-columns: max-content var(--sidebar-width) minmax(0, 1fr) clamp(300px, 28vw, 440px);
+  }
 }
 #eng-workbench .knowledge-chat {
   display: flex;
@@ -832,7 +835,6 @@ body {
 }
 @container (min-width: 611px) and (max-width: 960px) {
   #eng-workbench .frame:has(> .knowledge-chat) {
-    grid-template-columns: max-content 158px minmax(0, 1fr);
     grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
   }
   #eng-workbench .frame:has(> .knowledge-chat) > :is(.rail, .context) {
@@ -844,7 +846,6 @@ body {
 }
 @container (max-width: 610px) {
   #eng-workbench .frame:has(> .knowledge-chat) {
-    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   }
   #eng-workbench .frame:has(> .knowledge-chat):has(.context.open) {
@@ -856,4 +857,115 @@ body {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
+}
+
+#eng-workbench {
+  display: flex;
+  flex-direction: column;
+}
+#eng-workbench .frame {
+  flex: 1;
+}
+#eng-workbench .index-actions,
+#eng-workbench .index-actions label,
+#eng-workbench .index-folder-row,
+#eng-workbench .index-progress-button,
+#eng-workbench .index-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#eng-workbench .index-actions {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#eng-workbench .index-actions label {
+  cursor: pointer;
+  font-size: 13px;
+}
+#eng-workbench .index-checkbox {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
+#eng-workbench .index-checkbox:disabled {
+  cursor: default;
+}
+#eng-workbench .index-folder-row {
+  gap: 3px;
+}
+#eng-workbench .index-entry {
+  min-width: 0;
+}
+#eng-workbench .index-entry-name {
+  flex: 1;
+  min-width: 0;
+}
+#eng-workbench .context .index-entry {
+  gap: 4px;
+  padding-inline: 3px;
+}
+#eng-workbench .index-status {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+#eng-workbench .index-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#eng-workbench :is(.index-indexed, .index-done) { color: var(--mint); }
+#eng-workbench .index-pending { color: #e6c576; }
+#eng-workbench :is(.index-running, .index-queued) { color: var(--blue); }
+#eng-workbench :is(.index-failed, .index-warning) { color: var(--danger); }
+#eng-workbench :is(.index-running, .index-queued, .index-failed) .index-dot { background: #e6c576; }
+#eng-workbench .index-warning {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+#eng-workbench .index-progress {
+  flex: none;
+  background: var(--side);
+  border-top: 1px solid var(--line);
+}
+#eng-workbench .index-progress-button {
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#eng-workbench .index-progress-button strong { color: var(--ink); }
+#eng-workbench .index-progress-button:hover { background: var(--raised); }
+#eng-workbench .index-progress progress {
+  width: 70px;
+  height: 6px;
+  accent-color: var(--mint);
+}
+#eng-workbench .index-progress summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#eng-workbench .index-job-items {
+  padding: 0;
+  margin: 8px 0;
+  list-style: none;
+}
+#eng-workbench .index-job-items li {
+  display: grid;
+  gap: 3px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }

@@ -130,6 +130,20 @@ def remove_entry(source_id: int, target: RemovalTarget, trash: bool):
         ).fetchone()
         if row is None:
             raise HTTPException(404, "Папка не подключена.")
+        scope = (source_id, target.kind == "source", target.path, target.path)
+        matches = "source_id=%s AND (%s OR path=%s OR starts_with(path, %s || '/'))"
+        db.execute(
+            f"""INSERT INTO knowledge_index_cleanup(source_id,path,collection)
+                SELECT source_id,path,collection FROM knowledge_index_documents WHERE {matches}
+                ON CONFLICT (source_id,path,collection) DO UPDATE SET retry_at=now()""",
+            scope,
+        )
+        db.execute(f"DELETE FROM knowledge_index_documents WHERE {matches}", scope)
+        db.execute(
+            f"""UPDATE knowledge_index_items SET status='failed', error='Документ убран из Базы знаний.'
+                WHERE {matches} AND status IN ('queued','running')""",
+            scope,
+        )
         excluded = []
         if target.kind == "source":
             db.execute("DELETE FROM knowledge_sources WHERE id = %s", (source_id,))

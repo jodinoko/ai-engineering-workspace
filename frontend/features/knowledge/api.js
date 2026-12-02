@@ -1,4 +1,6 @@
 export const sourcesUrl = "/api/knowledge/sources";
+export const indexCatalogUrl = "/api/knowledge/index/catalog";
+export const indexJobsUrl = "/api/knowledge/index/jobs";
 
 export const join = (folder, name) => [folder, name].filter(Boolean).join("/");
 export const parent = (path) => path.split("/").slice(0, -1).join("/");

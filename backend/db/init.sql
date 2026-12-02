@@ -25,6 +25,44 @@ CREATE TABLE IF NOT EXISTS knowledge_excluded_documents (
     PRIMARY KEY (source_id, path)
 );
 
+CREATE TABLE IF NOT EXISTS knowledge_index_documents (
+    source_id integer NOT NULL REFERENCES knowledge_sources(id) ON DELETE CASCADE,
+    path text NOT NULL,
+    signature text NOT NULL,
+    model text NOT NULL,
+    version text NOT NULL,
+    collection text NOT NULL,
+    PRIMARY KEY (source_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_index_jobs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_index_items (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    job_id bigint NOT NULL REFERENCES knowledge_index_jobs(id) ON DELETE CASCADE,
+    source_id integer NOT NULL,
+    path text NOT NULL,
+    signature text NOT NULL,
+    model text NOT NULL,
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed')),
+    error text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS knowledge_index_active_path
+    ON knowledge_index_items (source_id, path) WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS knowledge_index_item_history ON knowledge_index_items (source_id, path, id DESC);
+CREATE INDEX IF NOT EXISTS knowledge_index_job_items ON knowledge_index_items (job_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_index_cleanup (
+    source_id integer NOT NULL,
+    path text NOT NULL,
+    collection text NOT NULL,
+    retry_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (source_id, path, collection)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL CHECK (btrim(name) <> ''),

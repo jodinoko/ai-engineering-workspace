@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, Folders, MessagesSquare, Settings2 } from "lucide-react";
 import Chat, { allKnowledge } from "../features/chat/Chat";
 import Knowledge from "../features/knowledge/Knowledge";
+import { IndexProgress, useIndexJobs } from "../features/knowledge/IndexProgress";
 import Projects from "../features/projects/Projects";
 import Settings from "../features/settings/ModelSettings";
 import { Button } from "./ui";
@@ -20,9 +21,11 @@ export default function Workspace() {
   const [profile, setProfile] = useState(false),
     [settings, setSettings] = useState(false);
   const [status, setStatus] = useState("");
+  const [modelRevision, setModelRevision] = useState(0);
   const [chatScope, setChatScope] = useState(allKnowledge);
   const [panelScope, setPanelScope] = useState(null);
   const [drafts, setDrafts] = useState({});
+  const indexing = useIndexJobs();
   const avatar = useRef(null),
     profileMenu = useRef(null);
   useEffect(() => {
@@ -67,6 +70,7 @@ export default function Workspace() {
   }
   function settingsSaved() {
     setStatus("Настройки моделей сохранены.");
+    setModelRevision((n) => n + 1);
     closeSettings();
   }
   const section = { menu, setMenu };
@@ -121,7 +125,7 @@ export default function Workspace() {
           </div>
         </nav>
         <Projects {...section} active={page === "git"} />
-        <Knowledge {...section} active={page === "docs"} panelScope={panelScope} onAsk={ask}
+        <Knowledge {...section} active={page === "docs"} indexing={indexing} modelRevision={modelRevision} panelScope={panelScope} onAsk={ask}
           drafts={drafts} onDraft={editDraft} onExpand={() => navigate("chat")} onClosePanel={() => setPanelScope(null)} />
         <Chat {...section} active={page === "chat"} scope={chatScope} onSelect={setChatScope}
           drafts={drafts} onDraft={editDraft} onBack={panelScope?.id === chatScope.id ? () => navigate("docs") : null} />
@@ -132,6 +136,7 @@ export default function Workspace() {
           </div>
         )}
       </div>
+      <IndexProgress {...indexing} />
     </div>
   );
 }

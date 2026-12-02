@@ -8,6 +8,7 @@
 
 ```sh
 ollama pull qwen2.5-coder:14b-instruct-q4_K_M
+ollama pull qwen3-embedding:4b
 ```
 
 Запустите приложение и оставьте терминал открытым для выбора папок на Mac:
