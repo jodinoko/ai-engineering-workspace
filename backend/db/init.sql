@@ -55,6 +55,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS knowledge_index_active_path
 CREATE INDEX IF NOT EXISTS knowledge_index_item_history ON knowledge_index_items (source_id, path, id DESC);
 CREATE INDEX IF NOT EXISTS knowledge_index_job_items ON knowledge_index_items (job_id);
 
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id uuid PRIMARY KEY,
+    scope jsonb,
+    source_name text,
+    title text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS chat_turns (
+    session_id uuid NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+    id uuid NOT NULL,
+    position bigint GENERATED ALWAYS AS IDENTITY,
+    question text NOT NULL,
+    reply jsonb,
+    error text,
+    PRIMARY KEY (session_id, id),
+    UNIQUE (session_id, position)
+);
+
 CREATE TABLE IF NOT EXISTS knowledge_index_cleanup (
     source_id integer NOT NULL,
     path text NOT NULL,

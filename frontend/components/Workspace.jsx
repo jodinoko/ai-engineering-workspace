@@ -25,7 +25,35 @@ export default function Workspace() {
   const [modelRevision, setModelRevision] = useState(0);
   const [chatScope, setChatScope] = useState(allKnowledge);
   const [panelScope, setPanelScope] = useState(null);
-  const chat = useDocumentChat();
+  const chat = useDocumentChat(page === "chat" ? chatScope : page === "docs" ? panelScope : null);
+  const [viewRestored, setViewRestored] = useState(false);
+  const selectedChat = chat.currentId(chatScope);
+  const selectChat = chat.select;
+  useEffect(() => {
+    try {
+      const last = JSON.parse(sessionStorage.getItem("workspace.chatView"));
+      if (last?.id && last.scope?.id) {
+        selectChat(last.scope, last.id);
+        setChatScope(last.scope);
+        setPage("chat");
+      }
+    } catch {
+      // The conversations themselves are available from the server.
+    }
+    setViewRestored(true);
+  }, [selectChat]);
+  useEffect(() => {
+    if (!viewRestored) return;
+    try {
+      if (page === "chat" && selectedChat) {
+        sessionStorage.setItem("workspace.chatView", JSON.stringify({ id: selectedChat, scope: chatScope }));
+      } else {
+        sessionStorage.removeItem("workspace.chatView");
+      }
+    } catch {
+      // Storage can be disabled for the browser tab.
+    }
+  }, [viewRestored, page, selectedChat, chatScope]);
   const indexing = useIndexJobs();
   const avatar = useRef(null),
     profileMenu = useRef(null);

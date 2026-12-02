@@ -14,7 +14,8 @@ function Composer({ scope, chat, focus = false }) {
   const sessionId = chat.currentId(scope);
   const session = chat.sessions[sessionId];
   const text = session?.text || "";
-  const canSend = Boolean(text.trim()) && !session?.pending;
+  const pending = session?.pending || session?.turns.some((turn) => turn.pending);
+  const canSend = Boolean(text.trim()) && !pending;
   const input = useRef(null);
   const latest = useRef(null);
   useEffect(() => {
@@ -30,28 +31,35 @@ function Composer({ scope, chat, focus = false }) {
     if (canSend && !event.repeat) event.currentTarget.form.requestSubmit();
   }
   return <>
+    {(chat.listError || session?.loadError) && <div role="alert" className="index-warning">
+      {chat.listError || session.loadError} <Button onClick={chat.reload}>Повторить загрузку</Button>
+    </div>}
+    {session?.saved && !session.turns.length && !session.loadError && <span className="meta" role="status">Загружаем переписку…</span>}
     {!!session?.turns.length && <div className="chatlog" aria-label="Сообщения" role="log">
-      {session.turns.map((turn, i) => <div className="stack" key={i}>
+      {session.turns.map((turn, i) => <div className="stack" key={turn.id}>
         <div className="bubble mine" ref={i === session.turns.length - 1 ? latest : null}>{turn.question}</div>
-        <div className="bubble"><span className="meta">{turn.model || "База знаний"}</span><span>{turn.answer}</span></div>
-        {!!turn.sources.length && <details>
+        {turn.answer && <div className="bubble"><span className="meta">{turn.model || "База знаний"}</span><span>{turn.answer}</span></div>}
+        {turn.error && <div className="actions"><span className="danger">{turn.error}</span>
+          <Button disabled={pending} onClick={() => chat.send(scope, turn)}>Повторить запрос</Button>
+        </div>}
+        {!!turn.sources?.length && <details>
           <summary>Источники ({turn.sources.length})</summary>
           {turn.sources.map((hit, n) => <blockquote key={n}>
             <strong>[{n + 1}] {hit.path}</strong> · {hit.page ? "стр. " + hit.page : "фрагмент " + (hit.chunk + 1)}
             <p>{hit.text}</p>
           </blockquote>)}
         </details>}
-        {turn.warnings.map((message, n) => <span className="meta" key={n}>{message}</span>)}
+        {turn.warnings?.map((message, n) => <span className="meta" key={n}>{message}</span>)}
       </div>)}
     </div>}
     <form className="messagebar" onSubmit={(event) => { event.preventDefault(); chat.send(scope); }}>
       <label className="field">Вопрос к модели
-        <textarea ref={input} rows={3} maxLength={2000} value={text} readOnly={session?.pending}
+        <textarea ref={input} rows={3} maxLength={2000} value={text} readOnly={pending}
           enterKeyHint="enter" onKeyDown={handleKeyDown}
           onChange={(e) => chat.edit(scope, e.target.value)} />
       </label>
       <div className="row">
-        <small className="meta" role="status">{session?.pending ? "Готовим ответ…" : ""}</small>
+        <small className="meta" role="status">{pending ? "Готовим ответ…" : ""}</small>
         <button type="submit" className="cta" disabled={!canSend}>Отправить</button>
       </div>
       {session?.error && <span className="danger" role="alert">{session.error}</span>}
@@ -89,14 +97,14 @@ export default function Chat({ scope, onSelect, chat, onBack, ...section }) {
   }, [section.active]);
   const options = [allKnowledge, ...sources.map((s) => knowledgeScope(s))];
   if (!options.some((s) => s.id === scope.id)) options.push(scope);
-  const items = Object.entries(chat.sessions).reverse();
+  const items = Object.entries(chat.sessions).sort(([, a], [, b]) => b.updatedAt - a.updatedAt);
   const sidebar = <>
     <p className="kicker">Диалоги</p>
-    {items.map(([id, { scope: s, text, turns }]) => <Button key={id} icon={s.kind === "document" ? FileText : BookOpen}
+    {items.map(([id, { scope: s, text, title }]) => <Button key={id} icon={s.kind === "document" ? FileText : BookOpen}
       className={"treeitem chat-draft" + (id === chat.currentId(scope) ? " pick" : "")}
       aria-current={id === chat.currentId(scope) ? "true" : undefined}
       onClick={() => { chat.select(s, id); onSelect(s); section.setMenu(false); }}>
-      <span><strong>{turns[0]?.question || text}</strong><small>{s.label}</small></span>
+      <span><strong>{title || text}</strong><small>{s.label}</small></span>
     </Button>)}
     {!items.length && <span className="meta">Пока нет диалогов</span>}
   </>;
