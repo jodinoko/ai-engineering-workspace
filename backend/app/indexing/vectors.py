@@ -5,6 +5,7 @@ from itertools import batched
 from uuid import NAMESPACE_URL, uuid5
 
 from ..http_client import request_json
+from ..telemetry import observe, record, record_usage
 from .chunks import document_chunks
 
 BATCH_SIZE = 16
@@ -40,6 +41,13 @@ def _ensure_collection(collection: str, size: int):
 
 
 def _embed(model: str, texts: list[str]) -> list[list[float]]:
+    with observe(
+        "ollama.embed", kind="embedding", model=model, batch_size=len(texts)
+    ) as span:
+        return _embed_batch(model, texts, span)
+
+
+def _embed_batch(model, texts, span):
     response = request_json(
         "Ollama",
         "POST",
@@ -47,6 +55,7 @@ def _embed(model: str, texts: list[str]) -> list[list[float]]:
         {"model": model, "input": texts, "truncate": False},
         timeout=180,
     )
+    record_usage(span, response.get("prompt_eval_count"))
     vectors = response.get("embeddings")
     if (
         not isinstance(vectors, list)
@@ -83,7 +92,6 @@ def _ensure_text_index(collection, info):
 
 
 def search_chunks(collection, model, documents, query, limit):
-    _ensure_text_index(collection, _qdrant("GET", collection))
     allowed = {
         "should": [
             {
@@ -95,48 +103,72 @@ def search_chunks(collection, model, documents, query, limit):
             for doc in documents
         ]
     }
+    return hybrid_search(
+        collection,
+        model,
+        allowed,
+        query,
+        limit,
+        fields=["source_id", "path", "version", "chunk", "page", "text"],
+        instruction="Retrieve technical documentation passages that answer the query.",
+    )
+
+
+def hybrid_search(collection, model, allowed, query, limit, *, fields, instruction):
+    _ensure_text_index(collection, _qdrant("GET", collection))
     embedding_input = query
     if model.split(":")[0] == "qwen3-embedding":
-        embedding_input = (
-            "Instruct: Retrieve technical documentation passages that answer the query.\nQuery: "
-            + query
-        )
+        embedding_input = f"Instruct: {instruction}\nQuery: {query}"
     vector = _embed(model, [embedding_input])[0]
     candidates = max(20, limit * 3)
-    result = _qdrant(
-        "POST",
-        collection + "/points/query",
-        {
-            "prefetch": [
-                {
-                    "query": {"text": query},
-                    "using": "text",
-                    "filter": allowed,
-                    "limit": candidates,
-                },
-                {"query": vector, "filter": allowed, "limit": candidates},
-            ],
-            "query": {"rrf": {"k": 60}},
-            "limit": limit,
-            "with_payload": ["source_id", "path", "version", "chunk", "page", "text"],
-        },
-    )
-    return [point["payload"] for point in result["points"]]
+    with observe("qdrant.hybrid", kind="retriever", limit=limit) as span:
+        result = _qdrant(
+            "POST",
+            collection + "/points/query",
+            {
+                "prefetch": [
+                    {
+                        "query": {"text": query},
+                        "using": "text",
+                        "filter": allowed,
+                        "limit": candidates,
+                    },
+                    {"query": vector, "filter": allowed, "limit": candidates},
+                ],
+                "query": {"rrf": {"k": 60}},
+                "limit": limit,
+                "with_payload": fields,
+            },
+        )
+        hits = [point["payload"] for point in result["points"]]
+        record(span, output={"hits": len(hits)})
+        return hits
+
+
+def upsert_text_batches(collection, model, records):
+    offset = 0
+    for batch in batched(records, BATCH_SIZE):
+        vectors = _embed(model, [payload["text"] for _, payload in batch])
+        if offset == 0:
+            _ensure_collection(collection, len(vectors[0]))
+        points = [
+            {"id": str(uuid5(NAMESPACE_URL, key)), "vector": vector, "payload": payload}
+            for (key, payload), vector in zip(batch, vectors, strict=True)
+        ]
+        _confirm_write(
+            _qdrant("PUT", collection + "/points?wait=true", {"points": points})
+        )
+        offset += len(points)
+    return offset
 
 
 def stage_document(
     source_id: int, path: str, model: str, version: str, raw: bytes
 ) -> str:
     collection = collection_name(model)
-    offset = 0
-    for batch in batched(document_chunks(path, raw), BATCH_SIZE):
-        vectors = _embed(model, [text for _, text in batch])
-        if offset == 0:
-            _ensure_collection(collection, len(vectors[0]))
-        points = []
-        for index, ((page, text), vector) in enumerate(
-            zip(batch, vectors, strict=True), offset
-        ):
+
+    def records():
+        for index, (page, text) in enumerate(document_chunks(path, raw)):
             key = json.dumps(
                 [source_id, path, model, version, index], ensure_ascii=False
             )
@@ -150,18 +182,9 @@ def stage_document(
             }
             if page is not None:
                 payload["page"] = page
-            points.append(
-                {
-                    "id": str(uuid5(NAMESPACE_URL, key)),
-                    "vector": vector,
-                    "payload": payload,
-                }
-            )
-        _confirm_write(
-            _qdrant("PUT", collection + "/points?wait=true", {"points": points})
-        )
-        offset += len(points)
-    if offset == 0:
+            yield key, payload
+
+    if not upsert_text_batches(collection, model, records()):
         raise ValueError("В документе нет текста для индексации.")
     return collection
 

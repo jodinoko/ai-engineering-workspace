@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from ..http_client import request_json
+from ..telemetry import observe, record, record_usage
 from .search import Scope, Search, search
 
 router = APIRouter(prefix="/api/knowledge")
@@ -27,6 +28,17 @@ class ChatRequest(BaseModel):
 
 
 def generate(provider, model, messages, *, json_schema=None, max_tokens=600):
+    with observe(
+        "llm.generate",
+        kind="generation",
+        model=model,
+        provider=provider,
+        structured=json_schema is not None,
+    ) as span:
+        return _generate(provider, model, messages, json_schema, max_tokens, span)
+
+
+def _generate(provider, model, messages, json_schema, max_tokens, span):
     payload = {"model": model, "messages": messages, "stream": False}
     if provider == "ollama":
         options = {"num_ctx": 8192, "num_predict": max_tokens}
@@ -39,6 +51,9 @@ def generate(provider, model, messages, *, json_schema=None, max_tokens=600):
             os.environ["OLLAMA_BASE_URL"].rstrip("/") + "/api/chat",
             {**payload, "options": options},
             timeout=180,
+        )
+        record_usage(
+            span, response.get("prompt_eval_count"), response.get("eval_count")
         )
         if json_schema is not None and response.get("done_reason") == "length":
             raise RuntimeError("Ответ Ollama превысил лимит токенов.")
@@ -60,6 +75,8 @@ def generate(provider, model, messages, *, json_schema=None, max_tokens=600):
             headers={"Authorization": "Bearer " + key},
             timeout=180,
         )
+        usage = response.get("usage") or {}
+        record_usage(span, usage.get("prompt_tokens"), usage.get("completion_tokens"))
         choices = response.get("choices") or []
         if choices:
             return (choices[0].get("message") or {}).get("content")
@@ -69,6 +86,21 @@ def generate(provider, model, messages, *, json_schema=None, max_tokens=600):
 
 @router.post("/chat")
 def chat(request: ChatRequest):
+    with observe(
+        "rag.documents.answer", kind="chain", scoped=request.scope is not None
+    ) as span:
+        result = answer_documents(request)
+        record(
+            span,
+            output={
+                "sources": len(result["sources"]),
+                "answered": result["model"] is not None,
+            },
+        )
+        return result
+
+
+def answer_documents(request):
     result = search(
         Search(query=request.question, scopes=[request.scope] if request.scope else [])
     )

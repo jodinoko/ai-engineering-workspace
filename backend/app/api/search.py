@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from ...knowledge_entry import valid_entry_path
 from ..indexing.catalog import embedding_model, manifests
 from ..indexing.vectors import collection_name, search_chunks
+from ..telemetry import observe, record
 
 router = APIRouter(prefix="/api/knowledge")
 
@@ -42,6 +43,18 @@ class Search(BaseModel):
 
 @router.post("/search")
 def search(request: Search):
+    with observe(
+        "rag.documents.search", kind="retriever", scope_count=len(request.scopes)
+    ) as span:
+        result = search_documents(request)
+        record(
+            span,
+            output={"hits": len(result["hits"]), "warnings": len(result["warnings"])},
+        )
+        return result
+
+
+def search_documents(request):
     scopes = defaultdict(list)
     for scope in request.scopes:
         scopes[scope.source_id].append(scope)

@@ -6,6 +6,7 @@ dependencies = [
     "fastapi>=0.115,<1",
     "langfuse>=3,<4",
     "langgraph>=1,<2",
+    "opentelemetry-sdk>=1.33,<2",
     "psycopg[binary]>=3.2,<4",
     "pypdf>=7,<8",
     "uvicorn>=0.34,<1",

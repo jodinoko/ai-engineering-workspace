@@ -1042,3 +1042,18 @@ body {
 }
 #eng-workbench .review-doc-row { display: flex; align-items: center; gap: 8px; padding: 4px; }
 #eng-workbench .review-doc-row svg { width: 14px; flex: none; }
+
+#eng-workbench .project-tools { justify-content: flex-start; flex-wrap: wrap; }
+#eng-workbench .project-tools [aria-pressed="true"] { background: var(--raised); border-color: var(--blue); }
+#eng-workbench .code-fragment .review-line { grid-template-columns: 5ch 1fr; }
+#eng-workbench .code-answer { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+#eng-workbench .code-citation { display: inline; padding: 0 2px; }
+#eng-workbench .code-query { margin: 0; }
+#eng-workbench .code-used { display: flex; justify-content: flex-start; }
+#eng-workbench .code-consent {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+  color: var(--muted);
+}

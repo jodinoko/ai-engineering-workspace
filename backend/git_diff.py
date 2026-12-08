@@ -3,8 +3,9 @@ import re
 import selectors
 import subprocess
 import time
+from contextlib import nullcontext
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 
 from fastapi import HTTPException
 
@@ -27,7 +28,14 @@ def repository_path(source: str) -> Path:
         raise HTTPException(422, READ_ERROR) from exc
 
 
-def git(git_dir: Path, *args: str, failure: str = READ_ERROR) -> bytes:
+def git(
+    git_dir: Path,
+    *args: str,
+    failure: str = READ_ERROR,
+    input_data: bytes | None = None,
+    max_output: int = MAX_OUTPUT,
+    overflow: str = "Изменения или список веток превышают 2 МиБ.",
+) -> bytes:
     # These plumbing commands need no credentials, user config, hooks or transport.
     env = {
         "PATH": "/usr/bin:/bin",
@@ -54,36 +62,43 @@ def git(git_dir: Path, *args: str, failure: str = READ_ERROR) -> bytes:
         *args,
     ]
     try:
-        with subprocess.Popen(
-            cmd,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        ) as process:
-            try:
-                output = bytearray()
-                deadline = time.monotonic() + 10
-                with selectors.DefaultSelector() as selector:
-                    selector.register(process.stdout, selectors.EVENT_READ)
-                    while selector.select(max(0, deadline - time.monotonic())):
-                        chunk = os.read(process.stdout.fileno(), 65536)
-                        if not chunk:
-                            if process.wait(
-                                timeout=max(0, deadline - time.monotonic())
-                            ):
-                                raise HTTPException(422, failure)
-                            return bytes(output)
-                        output.extend(chunk)
-                        if len(output) > MAX_OUTPUT:
-                            raise HTTPException(
-                                413, "Изменения или список веток превышают 2 МиБ."
-                            )
-                        if time.monotonic() >= deadline:
-                            break
-            finally:
-                if process.poll() is None:
-                    process.kill()
+        # Preload stdin so bounded stdout reading cannot deadlock with a full input pipe.
+        with (
+            TemporaryFile()
+            if input_data is not None
+            else nullcontext(subprocess.DEVNULL)
+        ) as stdin:
+            if input_data is not None:
+                stdin.write(input_data)
+                stdin.seek(0)
+            with subprocess.Popen(
+                cmd,
+                env=env,
+                stdin=stdin,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ) as process:
+                try:
+                    output = bytearray()
+                    deadline = time.monotonic() + 10
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(process.stdout, selectors.EVENT_READ)
+                        while selector.select(max(0, deadline - time.monotonic())):
+                            chunk = os.read(process.stdout.fileno(), 65536)
+                            if not chunk:
+                                if process.wait(
+                                    timeout=max(0, deadline - time.monotonic())
+                                ):
+                                    raise HTTPException(422, failure)
+                                return bytes(output)
+                            output.extend(chunk)
+                            if len(output) > max_output:
+                                raise HTTPException(413, overflow)
+                            if time.monotonic() >= deadline:
+                                break
+                finally:
+                    if process.poll() is None:
+                        process.kill()
     except OSError as exc:
         raise HTTPException(422, failure) from exc
     except subprocess.TimeoutExpired:

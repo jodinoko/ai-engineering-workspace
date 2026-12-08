@@ -124,6 +124,23 @@ CREATE TABLE IF NOT EXISTS branch_review_documents (
 );
 CREATE INDEX IF NOT EXISTS branch_review_document_lookup ON branch_review_documents(source_id,path,collection);
 
+CREATE TABLE IF NOT EXISTS code_snapshots (
+    id uuid PRIMARY KEY,
+    project_id integer NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    sha text NOT NULL,
+    model text NOT NULL,
+    pipeline text NOT NULL,
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','indexing','done','failed')),
+    files integer NOT NULL DEFAULT 0,
+    chunks integer NOT NULL DEFAULT 0,
+    skipped integer NOT NULL DEFAULT 0,
+    error text,
+    queued_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    UNIQUE (project_id,sha,model,pipeline)
+);
+CREATE INDEX IF NOT EXISTS code_snapshot_queue ON code_snapshots(queued_at,id) WHERE status='queued';
+
 CREATE TABLE IF NOT EXISTS model_assignments (
     role text PRIMARY KEY CHECK (role IN ('reviewer', 'validator', 'chat', 'embedding')),
     provider text NOT NULL CHECK (btrim(provider) <> ''),

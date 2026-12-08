@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from ..indexing.vectors import search_chunks
+from ..telemetry import observe, record
 from .inference import changed_lines, review_diff, validate_diff
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,20 @@ def retrieve(diff, documents):
 
 
 def run_review(db, review_id, status):
+    with observe("branch.review", kind="chain", resumed=status != "queued") as span:
+        findings = run_graph(db, review_id, status)
+        record(
+            span,
+            output={
+                "findings": len(findings),
+                "confirmed": sum(
+                    finding.get("verdict") == "confirmed" for finding in findings
+                ),
+            },
+        )
+
+
+def run_graph(db, review_id, status):
     # The DB stores each stage's output before the next stage begins. Restarting
     # the worker resumes validation without replacing the saved draft findings.
     row = db.execute(
@@ -69,12 +84,20 @@ def run_review(db, review_id, status):
                    WHERE review_id=%s ORDER BY source_id,path""",
                 (review_id,),
             ).fetchall()
-            passages = retrieve(row["diff"], documents)
+            with observe(
+                "review.retrieve-guidelines", kind="retriever", documents=len(documents)
+            ) as span:
+                passages = retrieve(row["diff"], documents)
+                record(span, output={"passages": sum(map(len, passages.values()))})
             db.execute(
                 "UPDATE branch_reviews SET passages=%s WHERE id=%s",
                 (Jsonb(passages), review_id),
             )
-        findings = review_diff(row["diff"], passages, assignment("reviewer"))
+        with observe(
+            "review.reviewer", kind="agent", provider=row["reviewer_provider"]
+        ) as span:
+            findings = review_diff(row["diff"], passages, assignment("reviewer"))
+            record(span, output={"findings": len(findings)})
         db.execute(
             "UPDATE branch_reviews SET status='validating',findings=%s WHERE id=%s",
             (Jsonb(findings), review_id),
@@ -85,7 +108,21 @@ def run_review(db, review_id, status):
         findings = db.execute(
             "SELECT findings FROM branch_reviews WHERE id=%s", (review_id,)
         ).fetchone()["findings"]
-        validated = validate_diff(row["diff"], findings, assignment("validator"))
+        with observe(
+            "review.validator", kind="agent", provider=row["validator_provider"]
+        ) as span:
+            validated = validate_diff(row["diff"], findings, assignment("validator"))
+            record(
+                span,
+                output={
+                    "confirmed": sum(
+                        item["verdict"] == "confirmed" for item in validated
+                    ),
+                    "rejected": sum(
+                        item["verdict"] == "rejected" for item in validated
+                    ),
+                },
+            )
         db.execute(
             "UPDATE branch_reviews SET status='done',findings=%s WHERE id=%s",
             (Jsonb(validated), review_id),
@@ -105,6 +142,9 @@ def run_review(db, review_id, status):
             "next_stage": "validate" if status == "validating" else "analyze",
         }
     )
+    return db.execute(
+        "SELECT findings FROM branch_reviews WHERE id=%s", (review_id,)
+    ).fetchone()["findings"]
 
 
 def run(stop):

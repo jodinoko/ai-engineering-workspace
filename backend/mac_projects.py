@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .git_code import SHA_PATTERN, branch_commit, code_snapshot
 from .git_diff import branch_diff, branch_refs, repository_path
 from .knowledge_files import router as knowledge_router
 
@@ -40,6 +41,31 @@ class BranchComparison(Repository):
     head: str = Field(min_length=1, max_length=4096)
 
 
+class BranchRevision(Repository):
+    branch: str = Field(min_length=1, max_length=4096)
+
+
+class CodeSnapshot(Repository):
+    sha: str = Field(pattern=SHA_PATTERN)
+
+
+def registered_path(source: str) -> Path:
+    path = repository_path(source)
+    if str(path) != source:
+        raise HTTPException(422, "Путь к подключённому репозиторию изменился.")
+    return path
+
+
+@app.post("/code/revision")
+def repository_revision(request: BranchRevision):
+    return {"sha": branch_commit(registered_path(request.source), request.branch)}
+
+
+@app.post("/code/snapshot")
+def repository_snapshot(request: CodeSnapshot):
+    return code_snapshot(registered_path(request.source), request.sha)
+
+
 @app.post("/inspect")
 def inspect_repository(repository: Repository):
     path = repository_path(repository.source)
@@ -54,10 +80,9 @@ def inspect_repository(repository: Repository):
 
 @app.post("/diff")
 def repository_diff(comparison: BranchComparison):
-    path = repository_path(comparison.source)
-    if str(path) != comparison.source:
-        raise HTTPException(422, "Путь к подключённому репозиторию изменился.")
-    return branch_diff(path, comparison.base, comparison.head)
+    return branch_diff(
+        registered_path(comparison.source), comparison.base, comparison.head
+    )
 
 
 @app.post("/pick")
