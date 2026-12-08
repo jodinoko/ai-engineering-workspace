@@ -26,16 +26,22 @@ class ChatRequest(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=3)
 
 
-def generate(provider, model, messages):
+def generate(provider, model, messages, *, json_schema=None, max_tokens=600):
     payload = {"model": model, "messages": messages, "stream": False}
     if provider == "ollama":
+        options = {"num_ctx": 8192, "num_predict": max_tokens}
+        if json_schema is not None:
+            payload["format"] = json_schema
+            options["temperature"] = 0
         response = request_json(
             "Ollama",
             "POST",
             os.environ["OLLAMA_BASE_URL"].rstrip("/") + "/api/chat",
-            {**payload, "options": {"num_ctx": 8192, "num_predict": 600}},
+            {**payload, "options": options},
             timeout=180,
         )
+        if json_schema is not None and response.get("done_reason") == "length":
+            raise RuntimeError("Ответ Ollama превысил лимит токенов.")
         return (response.get("message") or {}).get("content")
     if provider == "deepseek":
         key = os.getenv("DEEPSEEK_API_KEY")
@@ -44,11 +50,13 @@ def generate(provider, model, messages):
                 503,
                 "Для выбранной модели укажите DEEPSEEK_API_KEY в .env и перезапустите backend.",
             )
+        if json_schema is not None:
+            payload.update(response_format={"type": "json_object"}, temperature=0)
         response = request_json(
             "DeepSeek",
             "POST",
             "https://api.deepseek.com/chat/completions",
-            {**payload, "thinking": {"type": "disabled"}, "max_tokens": 600},
+            {**payload, "thinking": {"type": "disabled"}, "max_tokens": max_tokens},
             headers={"Authorization": "Bearer " + key},
             timeout=180,
         )

@@ -88,6 +88,41 @@ CREATE TABLE IF NOT EXISTS projects (
     source text NOT NULL UNIQUE,
     kind text NOT NULL CHECK (kind IN ('local', 'url'))
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS review_guidelines jsonb NOT NULL DEFAULT '[]';
+
+CREATE TABLE IF NOT EXISTS branch_reviews (
+    id uuid PRIMARY KEY,
+    project_id integer NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    base text NOT NULL,
+    head text NOT NULL,
+    base_sha text NOT NULL,
+    head_sha text NOT NULL,
+    diff jsonb NOT NULL,
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','reviewing','validating','done','failed')),
+    reviewer text NOT NULL,
+    reviewer_provider text NOT NULL,
+    validator text NOT NULL,
+    validator_provider text NOT NULL,
+    findings jsonb NOT NULL DEFAULT '[]',
+    error text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE branch_reviews ADD COLUMN IF NOT EXISTS passages jsonb;
+ALTER TABLE branch_reviews ADD COLUMN IF NOT EXISTS failed_stage text;
+CREATE INDEX IF NOT EXISTS branch_review_queue ON branch_reviews(created_at)
+    WHERE status IN ('queued','reviewing','validating');
+CREATE INDEX IF NOT EXISTS branch_review_history ON branch_reviews(project_id, head, base, created_at DESC);
+CREATE TABLE IF NOT EXISTS branch_review_documents (
+    review_id uuid NOT NULL REFERENCES branch_reviews(id) ON DELETE CASCADE,
+    source_id integer NOT NULL,
+    source_name text NOT NULL,
+    path text NOT NULL,
+    version text NOT NULL,
+    model text NOT NULL,
+    collection text NOT NULL,
+    PRIMARY KEY (review_id,source_id,path)
+);
+CREATE INDEX IF NOT EXISTS branch_review_document_lookup ON branch_review_documents(source_id,path,collection);
 
 CREATE TABLE IF NOT EXISTS model_assignments (
     role text PRIMARY KEY CHECK (role IN ('reviewer', 'validator', 'chat', 'embedding')),

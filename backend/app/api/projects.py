@@ -68,8 +68,7 @@ def add_project_from_folder(x_workspace_action: Annotated[str, Header()]):
     return None
 
 
-@router.get("/{project_id}/branches")
-def project_branches(project_id: int):
+def local_source(project_id: int) -> str:
     with psycopg.connect(connect_timeout=5, row_factory=dict_row) as conn:
         project = conn.execute(
             "SELECT kind, source FROM projects WHERE id = %s", (project_id,)
@@ -78,6 +77,20 @@ def project_branches(project_id: int):
         raise HTTPException(404, "Проект не найден.")
     if project["kind"] != "local":
         raise HTTPException(
-            422, "Для просмотра веток подключите локальную копию репозитория."
+            422, "Для работы с ветками подключите локальную копию репозитория."
         )
-    return mac_request("inspect", {"source": project["source"]})["branches"]
+    return project["source"]
+
+
+@router.get("/{project_id}/branches")
+def project_branches(project_id: int):
+    return mac_request("inspect", {"source": local_source(project_id)})["branches"]
+
+
+@router.get("/{project_id}/diff")
+def project_diff(project_id: int, base: str, head: str):
+    return mac_request(
+        "diff",
+        {"source": local_source(project_id), "base": base, "head": head},
+        timeout=65,
+    )

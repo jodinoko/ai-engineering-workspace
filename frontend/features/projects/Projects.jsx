@@ -2,6 +2,8 @@ import { Fragment, useEffect, useState } from "react";
 import { FolderGit2, GitBranch } from "lucide-react";
 import { Badge, Button, Heading, Section } from "../../components/ui";
 import AddProjectButton from "../../components/AddProjectButton";
+import BranchReview from "./BranchReview";
+import { branchRef } from "./reviewData";
 
 export default function Projects(section) {
   const [repos, setRepos] = useState(null);
@@ -105,9 +107,13 @@ export default function Projects(section) {
               {branchError || (branches ? "В репозитории пока нет веток." : "Загрузка веток…")}
             </p>
           ) : (
-            <div className="row">
-              <GitBranch size={16} /><strong>{branch.name}</strong>
-              <Badge>{branch.current ? "Текущая ветка" : branch.remote ? "Удалённая ветка" : "Локальная ветка"}</Badge>
+            <div className="stack">
+              <div className="row">
+                <GitBranch size={16} /><strong>{branch.name}</strong>
+                <Badge>{branch.current ? "Текущая ветка" : branch.remote ? "Удалённая ветка" : "Локальная ветка"}</Badge>
+              </div>
+              <BranchReview key={`${selected.id}:${branchRef(branch)}`} projectId={selected.id}
+                branches={branches} branch={branch} active={section.active} />
             </div>
           )}
         </>

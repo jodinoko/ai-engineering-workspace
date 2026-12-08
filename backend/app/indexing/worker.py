@@ -71,22 +71,24 @@ def index_item(db, item):
 def clean_one(db):
     with db.transaction():
         row = db.execute(
-            """SELECT source_id,path,collection FROM knowledge_index_cleanup
-               WHERE retry_at <= now() ORDER BY retry_at LIMIT 1 FOR UPDATE"""
+            """SELECT c.source_id,c.path,c.collection,i.version AS keep_version
+               FROM knowledge_index_cleanup c
+               LEFT JOIN knowledge_index_documents i USING (source_id,path,collection)
+               WHERE c.retry_at <= now() AND NOT EXISTS (
+                   SELECT 1 FROM branch_review_documents d JOIN branch_reviews r ON r.id=d.review_id
+                   WHERE (d.source_id,d.path,d.collection)=(c.source_id,c.path,c.collection)
+                     AND r.status IN ('queued','reviewing') AND r.passages IS NULL
+               ) ORDER BY c.retry_at LIMIT 1 FOR UPDATE OF c"""
         ).fetchone()
         if not row:
             return False
         key = (row["source_id"], row["path"], row["collection"])
-        keep = db.execute(
-            "SELECT version FROM knowledge_index_documents WHERE source_id=%s AND path=%s AND collection=%s",
-            key,
-        ).fetchone()
         try:
             purge_versions(
                 row["collection"],
                 row["source_id"],
                 row["path"],
-                keep["version"] if keep else None,
+                row["keep_version"],
             )
         except RuntimeError:
             logger.warning("Повторная очистка индекса отложена.", exc_info=True)

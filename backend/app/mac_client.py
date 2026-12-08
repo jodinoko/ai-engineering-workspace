@@ -18,7 +18,7 @@ def open_mac_response(operation: str, data: dict | None = None, *, timeout: int 
     try:
         return urlopen(request, timeout=timeout)
     except HTTPError as exc:
-        if exc.code in (403, 404, 408, 409, 422, 503):
+        if exc.code in (403, 404, 408, 409, 413, 422, 503):
             raise HTTPException(exc.code, json.load(exc)["detail"]) from exc
         raise HTTPException(
             502, "Проверьте настройки локального сервиса проектов на Mac."

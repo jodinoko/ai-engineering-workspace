@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .git_diff import branch_diff, branch_refs, repository_path
 from .knowledge_files import router as knowledge_router
 
 token = os.environ["MAC_PROJECTS_TOKEN"]
@@ -34,50 +35,29 @@ class Repository(BaseModel):
     source: str = Field(min_length=1, max_length=4096)
 
 
+class BranchComparison(Repository):
+    base: str = Field(min_length=1, max_length=4096)
+    head: str = Field(min_length=1, max_length=4096)
+
+
 @app.post("/inspect")
 def inspect_repository(repository: Repository):
-    source = repository.source
-    if any(ord(char) < 32 for char in source) or not source.startswith(("/", "~/")):
-        raise HTTPException(422, "Укажите полный путь к папке Git-репозитория на Mac.")
-    try:
-        path = Path(source).expanduser().resolve()
-        if not (path / ".git").exists():
-            raise HTTPException(
-                422, "Укажите корневую папку локального Git-репозитория."
-            )
-        result = subprocess.run(
-            [
-                "/usr/bin/git",
-                "--no-optional-locks",
-                "-C",
-                str(path),
-                f"--git-dir={path / '.git'}",
-                f"--work-tree={path}",
-                "for-each-ref",
-                "--sort=refname",
-                "--format=%(refname)%09%(HEAD)%09%(symref)",
-                "refs/heads",
-                "refs/remotes",
-            ],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-            check=True,
-        )
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        raise HTTPException(
-            422, "Не удалось прочитать Git-репозиторий на Mac."
-        ) from exc
+    path = repository_path(repository.source)
     branches = []
-    for line in result.stdout.splitlines():
-        ref, head, symbolic = line.split("\t")
-        if not symbolic:
-            _, group, name = ref.split("/", 2)
-            branches.append(
-                {"name": name, "remote": group == "remotes", "current": head == "*"}
-            )
+    for ref, (_, current) in branch_refs(path).items():
+        _, group, name = ref.split("/", 2)
+        branches.append(
+            {"name": name, "remote": group == "remotes", "current": current}
+        )
     return {"path": str(path), "branches": branches}
+
+
+@app.post("/diff")
+def repository_diff(comparison: BranchComparison):
+    path = repository_path(comparison.source)
+    if str(path) != comparison.source:
+        raise HTTPException(422, "Путь к подключённому репозиторию изменился.")
+    return branch_diff(path, comparison.base, comparison.head)
 
 
 @app.post("/pick")
