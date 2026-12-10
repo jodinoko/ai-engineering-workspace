@@ -1057,3 +1057,43 @@ body {
   gap: 8px;
   color: var(--muted);
 }
+
+#eng-workbench .project-title { display: flex; align-items: center; gap: 8px; }
+#eng-workbench .project-refresh { min-width: 32px; padding: 5px; }
+#eng-workbench .project-branch { margin: 0 6px 12px; }
+#eng-workbench .project-tabs { justify-content: flex-start; }
+#eng-workbench .project-tabs [aria-pressed="true"] { background: var(--mint-bg); color: var(--mint); }
+#eng-workbench .project-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 380px);
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+#eng-workbench .project-center,
+#eng-workbench .project-file { min-width: 0; overflow-wrap: anywhere; }
+#eng-workbench .project-source { max-height: 65vh; }
+#eng-workbench .project-line-target { background: var(--mint-bg); outline: 1px solid var(--mint); outline-offset: -1px; }
+#eng-workbench .project-chat-toggle { display: none; }
+#eng-workbench .project-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
+#eng-workbench .project-messages {
+  overflow: auto;
+  min-height: min(250px, 32vh);
+  max-height: 50vh;
+  padding: 12px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+#eng-workbench .project-question { background: var(--raised); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
+#eng-workbench .project-composer { display: grid; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+#eng-workbench .project-composer button { justify-self: end; }
+#eng-workbench .project-comparison summary { cursor: pointer; margin-bottom: 8px; }
+#eng-workbench .project-run { display: grid; justify-items: start; text-align: left; overflow-wrap: anywhere; }
+@container (max-width: 1060px) {
+  #eng-workbench .project-layout { grid-template-columns: minmax(0, 1fr); }
+  #eng-workbench .project-chat-toggle { display: inline-flex; }
+  #eng-workbench .project-layout:not(.chat-open) .project-chat,
+  #eng-workbench .project-layout.chat-open .project-center { display: none; }
+}
+
+#eng-workbench .review-rejected > summary { cursor: pointer; padding: 10px 12px; }

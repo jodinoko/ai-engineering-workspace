@@ -88,7 +88,11 @@ CREATE TABLE IF NOT EXISTS projects (
     source text NOT NULL UNIQUE,
     kind text NOT NULL CHECK (kind IN ('local', 'url'))
 );
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS review_guidelines jsonb NOT NULL DEFAULT '[]';
+CREATE TABLE IF NOT EXISTS review_settings (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    documents jsonb NOT NULL DEFAULT '[]'
+);
+INSERT INTO review_settings (singleton) VALUES (true) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS branch_reviews (
     id uuid PRIMARY KEY,
@@ -109,6 +113,8 @@ CREATE TABLE IF NOT EXISTS branch_reviews (
 );
 ALTER TABLE branch_reviews ADD COLUMN IF NOT EXISTS passages jsonb;
 ALTER TABLE branch_reviews ADD COLUMN IF NOT EXISTS failed_stage text;
+ALTER TABLE branch_reviews ADD COLUMN IF NOT EXISTS focus text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS branch_review_project_history ON branch_reviews(project_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS branch_review_queue ON branch_reviews(created_at)
     WHERE status IN ('queued','reviewing','validating');
 CREATE INDEX IF NOT EXISTS branch_review_history ON branch_reviews(project_id, head, base, created_at DESC);

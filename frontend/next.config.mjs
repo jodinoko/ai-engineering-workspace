@@ -6,7 +6,7 @@ export default {
   devIndicators: false,
   async rewrites() {
     return [
-      { source: "/api/settings/models", destination: `${backend}/api/settings/models` },
+      { source: "/api/settings/:path*", destination: `${backend}/api/settings/:path*` },
       { source: "/api/projects/:path*", destination: `${backend}/api/projects/:path*` },
       { source: "/api/knowledge/:path*", destination: `${backend}/api/knowledge/:path*` },
     ];

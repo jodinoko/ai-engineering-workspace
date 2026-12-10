@@ -7,6 +7,7 @@ import useDocumentChat from "../features/chat/useDocumentChat";
 import Knowledge from "../features/knowledge/Knowledge";
 import { IndexProgress, useIndexJobs } from "../features/knowledge/IndexProgress";
 import Projects from "../features/projects/Projects";
+import ReviewSettings from "../features/settings/ReviewSettings";
 import Settings from "../features/settings/ModelSettings";
 import { Button } from "./ui";
 
@@ -136,21 +137,29 @@ export default function Workspace() {
                   icon={Settings2}
                   onClick={() => {
                     setProfile(false);
-                    setSettings(true);
+                    setSettings("models");
                   }}
                 >
-                  Настройки
+                  Настройки моделей
                 </Button>
+                <Button className="contextbtn" icon={BookOpen} onClick={() => {
+                  setProfile(false);
+                  setSettings("guidelines");
+                }}>Гайдлайны ревью</Button>
               </div>
             )}
           </div>
         </nav>
-        <Projects {...section} active={page === "git"} />
+        <Projects {...section} active={page === "git"} modelRevision={modelRevision} />
         <Knowledge {...section} active={page === "docs"} indexing={indexing} modelRevision={modelRevision} panelScope={panelScope} onAsk={ask}
           chat={chat} onExpand={() => navigate("chat")} onClosePanel={() => setPanelScope(null)} />
         <Chat {...section} active={page === "chat"} scope={chatScope} onSelect={setChatScope}
           chat={chat} onBack={panelScope?.id === chatScope.id ? () => navigate("docs") : null} />
-        {settings && <Settings onSaved={settingsSaved} onClose={closeSettings} />}
+        {settings === "models" && <Settings onSaved={settingsSaved} onClose={closeSettings} />}
+        {settings === "guidelines" && <ReviewSettings onClose={closeSettings} onSaved={() => {
+          setStatus("Общие гайдлайны ревью сохранены.");
+          closeSettings();
+        }} />}
         {status && (
           <div className="settings-status notice" role="status">
             {status}

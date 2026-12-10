@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Activity, BookOpen, FileCode2 } from "lucide-react";
 import { Badge, Button, Dialog } from "../../components/ui";
 import BranchDiff from "./BranchDiff";
-import { documentKey, stageLabels } from "./reviewData";
+import { documentKey, refLabel, stageLabels } from "./reviewData";
 
 function Citation({ citation, documents, onClose }) {
   const source = documents.find((doc) => doc.source_id === citation.source_id && doc.path === citation.path);
@@ -37,13 +37,43 @@ function Timeline({ draft }) {
   </section>;
 }
 
-export default function ReviewDraft({ draft, onBack }) {
+export default function ReviewDraft({ draft, onBack, onOpenFile }) {
   const [citation, setCitation] = useState(null);
   const [location, setLocation] = useState(null);
   const docs = draft.documents || [];
   const findings = draft.findings || [];
+  const confirmed = findings.filter((item) => item.verdict === "confirmed");
+  const rejected = findings.filter((item) => item.verdict === "rejected");
+  const preliminary = findings.filter((item) => !["confirmed", "rejected"].includes(item.verdict));
+  function openFinding(item) {
+    const file = draft.diff?.files.find((entry) => entry.path === item.path);
+    const old = item.side === "old";
+    const sha = old ? draft.diff?.merge_base : draft.head_sha;
+    if (sha) onOpenFile({ sha, path: (old && file?.old_path) || item.path, line: item.line });
+  }
+  function renderFinding(item, index) {
+    return <div className="issue" key={index}>
+        <div className="row">
+          <Badge color={item.verdict === "confirmed" ? "found" : item.verdict === "rejected" ? "" : "purple"}>
+            {item.verdict === "confirmed" ? "Подтверждено" : item.verdict === "rejected" ? "Отклонено" : "Предварительное"}
+          </Badge>
+          <Button className="link" title="Открыть полный файл в сохранённой версии"
+            onClick={() => openFinding(item)}>
+            <code>{item.path}:{item.line} · {item.side === "old" ? "до" : "после"}</code>
+          </Button>
+          <Button className="link" onClick={() => setLocation((previous) => ({ ...item, revision: (previous?.revision || 0) + 1 }))}>В diff</Button>
+        </div>
+        <p>{item.message}</p>
+        {item.reason && <p className="meta">Проверка модели · {item.reason}</p>}
+        {item.citation && <Button className="cite" icon={BookOpen} onClick={() => setCitation(item.citation)}>
+          {item.citation.path}{item.citation.page != null && " · стр. " + item.citation.page} · фрагмент {item.citation.chunk + 1}
+        </Button>}
+      </div>;
+  }
   return <div className="stack review-draft">
     <div className="review-snapshot meta">
+      <strong>{refLabel(draft.base)} → {refLabel(draft.head)}</strong>
+      {draft.focus && <p>Что проверить: {draft.focus}</p>}
       <code title={draft.base_sha + " → " + draft.head_sha}>{draft.base_sha.slice(0, 9)} → {draft.head_sha.slice(0, 9)}</code>
       {docs.length ? <details><summary>Гайдлайны · {docs.length}</summary>
         {docs.map((doc) => <p key={documentKey(doc)}>{doc.source_name} / {doc.path} · <code>{doc.version}</code></p>)}
@@ -54,26 +84,19 @@ export default function ReviewDraft({ draft, onBack }) {
       <strong className="danger">Ревью прервано</strong><p>{draft.error}</p>
       <div><Button onClick={onBack}>Вернуться к запуску</Button></div>
     </div>}
-    {(findings.length > 0 || draft.status === "done") && <section className="panel">
-      <div className="panelhead"><FileCode2 /><h3>Замечания · {findings.length}</h3></div>
-      {!findings.length && <p className="issue">Замечаний не найдено.</p>}
-      {findings.map((item, index) => <div className="issue" key={index}>
-        <div className="row">
-          <Badge color={item.verdict === "confirmed" ? "found" : item.verdict === "rejected" ? "" : "purple"}>
-            {item.verdict === "confirmed" ? "Подтверждено" : item.verdict === "rejected" ? "Отклонено" : "Предварительное"}
-          </Badge>
-          <Button className="link" title="Открыть строку в сохранённых изменениях"
-            onClick={() => setLocation({ ...item, revision: (location?.revision || 0) + 1 })}>
-            <code>{item.path}:{item.line} · {item.side === "old" ? "до" : "после"}</code>
-          </Button>
-        </div>
-        <p>{item.message}</p>
-        {item.reason && <p className="meta">Проверка модели · {item.reason}</p>}
-        {item.citation && <Button className="cite" icon={BookOpen} onClick={() => setCitation(item.citation)}>
-          {item.citation.path}{item.citation.page != null && " · стр. " + item.citation.page} · фрагмент {item.citation.chunk + 1}
-        </Button>}
-      </div>)}
+    {(confirmed.length > 0 || draft.status === "done") && <section className="panel">
+      <div className="panelhead"><FileCode2 /><h3>Подтверждённые замечания · {confirmed.length}</h3></div>
+      {confirmed.length ? confirmed.map(renderFinding) : <p className="issue">Подтверждённых замечаний нет.</p>}
     </section>}
+    {preliminary.length > 0 && <section className="panel">
+      <div className="panelhead"><FileCode2 /><h3>Предварительные замечания · {preliminary.length}</h3></div>
+      <p className="issue meta">Эти замечания ещё не получили вердикта валидатора.</p>
+      {preliminary.map(renderFinding)}
+    </section>}
+    {rejected.length > 0 && <details className="panel review-rejected">
+      <summary>Отклонённые замечания ({rejected.length})</summary>
+      {rejected.map(renderFinding)}
+    </details>}
     {draft.diff && <BranchDiff key={location?.revision || 0} diff={draft.diff} saved location={location} />}
     {citation && <Citation citation={citation} documents={docs} onClose={() => setCitation(null)} />}
   </div>;

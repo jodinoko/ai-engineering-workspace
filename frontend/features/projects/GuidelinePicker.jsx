@@ -63,7 +63,7 @@ function GuidelineFolder({ node, isRoot = false, query, selected, toggle }) {
   </div>;
 }
 
-export default function GuidelinePicker({ projectUrl, documents, onClose, onSaved }) {
+export default function GuidelinePicker({ settingsUrl, documents, onClose, onSaved }) {
   const [sources, setSources] = useState(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(() => new Set(documents.map(documentKey)));
@@ -96,7 +96,7 @@ export default function GuidelinePicker({ projectUrl, documents, onClose, onSave
     setSaving(true);
     setSaveError("");
     try {
-      const data = await request(projectUrl + "/guidelines", { method: "PUT", headers: { "Content-Type": "application/json" },
+      const data = await request(settingsUrl, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documents: chosen }) });
       onSaved(data.documents);
     } catch (e) { setSaveError(e.message); setSaving(false); }
@@ -104,7 +104,8 @@ export default function GuidelinePicker({ projectUrl, documents, onClose, onSave
   const search = query.trim().toLocaleLowerCase();
   const visible = sources?.filter((node) => !search || node.name.toLocaleLowerCase().includes(search) ||
     node.documents.some((doc) => doc.path.toLocaleLowerCase().includes(search)));
-  return <Dialog title="Выбрать гайдлайны" onClose={() => { if (!saving) onClose(); }}>
+  return <Dialog title="Общие гайдлайны ревью" onClose={() => { if (!saving) onClose(); }}>
+    <p className="meta">Этот набор используется для новых ревью во всех проектах.</p>
     <label className="field">Поиск по проекту, папке или файлу
       <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
     </label>

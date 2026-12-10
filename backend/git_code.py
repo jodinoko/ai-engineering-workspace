@@ -122,3 +122,79 @@ def code_snapshot(path: Path, sha: str) -> dict:
         {"path": name, "text": content[oid]} for name, oid in entries if oid in content
     ]
     return {"files": files, "skipped": skipped + len(entries) - len(files)}
+
+
+MAX_BROWSE_BYTES = 256 * 1024
+MAX_BROWSE_LINES = 12_000
+
+
+def checked_location(sha: str, location: str, *, root: bool = False) -> list[str]:
+    if not re.fullmatch(SHA_PATTERN, sha):
+        raise HTTPException(422, "Недопустимый SHA коммита.")
+    if root and not location:
+        return []
+    parts = location.split("/")
+    if any(part in ("", ".", "..") or "\0" in part for part in parts):
+        raise HTTPException(422, "Недопустимый путь внутри коммита.")
+    return parts
+
+
+def directory_entries(path: Path, sha: str, location: str) -> list[dict]:
+    checked_location(sha, location, root=True)
+    if git(path / ".git", "cat-file", "-t", sha).strip() != b"commit":
+        raise HTTPException(422, "Объект не является коммитом.")
+    # <sha>:<path> is an exact Git object lookup, not a filesystem path or pathspec.
+    raw = git(
+        path / ".git",
+        "ls-tree",
+        "-z",
+        sha if not location else f"{sha}:{location}",
+        failure="Папка или коммит недоступны в локальном репозитории.",
+        overflow="Список файлов этой папки превышает 2 МиБ.",
+    )
+    kinds = {
+        b"040000": "directory",
+        b"100644": "file",
+        b"100755": "file",
+        b"120000": "symlink",
+        b"160000": "submodule",
+    }
+    entries = []
+    for entry in raw.split(b"\0")[:-1]:
+        metadata, raw_name = entry.split(b"\t", 1)
+        mode, _, _ = metadata.split()
+        try:
+            name = raw_name.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        entries.append({"name": name, "kind": kinds.get(mode, "other")})
+    return sorted(
+        entries,
+        key=lambda entry: (entry["kind"] != "directory", entry["name"].casefold()),
+    )
+
+
+def commit_file(path: Path, sha: str, location: str) -> dict:
+    parts = checked_location(sha, location)
+    entries = directory_entries(path, sha, "/".join(parts[:-1]))
+    entry = next((entry for entry in entries if entry["name"] == parts[-1]), None)
+    if entry is None:
+        raise HTTPException(404, "Файл не найден в выбранном коммите.")
+    if entry["kind"] != "file":
+        raise HTTPException(
+            422, "Для просмотра доступен только обычный текстовый файл."
+        )
+    object_name = f"{sha}:{location}"
+    git_dir = path / ".git"
+    if int(git(git_dir, "cat-file", "-s", object_name)) > MAX_BROWSE_BYTES:
+        raise HTTPException(413, "Файл превышает лимит просмотра 256 КиБ.")
+    raw = git(git_dir, "cat-file", "blob", object_name, max_output=MAX_BROWSE_BYTES)
+    try:
+        if b"\0" in raw:
+            raise ValueError
+        text = raw.decode("utf-8-sig")
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(422, "Файл двоичный или не в кодировке UTF-8.") from None
+    if text.count("\n") >= MAX_BROWSE_LINES:
+        raise HTTPException(413, "В файле слишком много строк для просмотра.")
+    return {"sha": sha, "path": location, "text": text}

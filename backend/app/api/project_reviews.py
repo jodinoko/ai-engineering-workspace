@@ -5,13 +5,14 @@ import psycopg
 from fastapi import APIRouter, Header, HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from ...knowledge_entry import valid_entry_path
 from ..indexing.catalog import embedding_model, file_state, manifests, states
 from .projects import project_diff
 
 router = APIRouter(prefix="/api/projects/{project_id}")
+settings_router = APIRouter(prefix="/api/settings")
 
 
 class Guideline(BaseModel):
@@ -41,6 +42,7 @@ class ReviewRequest(GuidelineSelection):
     head: str
     base_sha: str
     head_sha: str
+    focus: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
 def connect():
@@ -52,29 +54,22 @@ def ensure_project(db, project_id):
         raise HTTPException(404, "Проект не найден.")
 
 
-@router.get("/guidelines")
-def project_guidelines(project_id: int):
+@settings_router.get("/guidelines")
+def global_guidelines():
     with connect() as db:
-        row = db.execute(
-            "SELECT review_guidelines AS documents FROM projects WHERE id=%s",
-            (project_id,),
+        return db.execute(
+            "SELECT documents FROM review_settings WHERE singleton"
         ).fetchone()
-        if row is None:
-            raise HTTPException(404, "Проект не найден.")
-        return row
 
 
-@router.put("/guidelines")
-def save_guidelines(project_id: int, selection: GuidelineSelection):
+@settings_router.put("/guidelines")
+def save_guidelines(selection: GuidelineSelection):
     documents = [doc.model_dump() for doc in selection.documents]
     with connect() as db:
-        row = db.execute(
-            "UPDATE projects SET review_guidelines=%s WHERE id=%s RETURNING review_guidelines AS documents",
-            (Jsonb(documents), project_id),
+        return db.execute(
+            "UPDATE review_settings SET documents=%s WHERE singleton RETURNING documents",
+            (Jsonb(documents),),
         ).fetchone()
-        if row is None:
-            raise HTTPException(404, "Проект не найден.")
-        return row
 
 
 def snapshot_documents(db, documents, sources):
@@ -130,7 +125,7 @@ def snapshot_documents(db, documents, sources):
 def review_detail(db, project_id, review_id):
     row = db.execute(
         """SELECT id, base, head, base_sha, head_sha, diff, status, reviewer, reviewer_provider,
-                  validator, validator_provider, findings, error, failed_stage, created_at
+                  validator, validator_provider, findings, error, failed_stage, focus, created_at
            FROM branch_reviews WHERE project_id=%s AND id=%s""",
         (project_id, review_id),
     ).fetchone()
@@ -169,6 +164,13 @@ def start_review(
         existing = review_detail(db, project_id, payload.id)
         if existing:
             return existing
+        saved = db.execute(
+            "SELECT documents FROM review_settings WHERE singleton FOR SHARE"
+        ).fetchone()
+        if saved["documents"] != [doc.model_dump() for doc in payload.documents]:
+            raise HTTPException(
+                409, "Общие гайдлайны изменились. Откройте форму запуска заново."
+            )
         assignments = {
             row["role"]: row
             for row in db.execute(
@@ -183,8 +185,8 @@ def start_review(
         # Insert before taking source locks so duplicate launches serialize on the UUID.
         inserted = db.execute(
             """INSERT INTO branch_reviews(id,project_id,base,head,base_sha,head_sha,diff,
-                                          reviewer,reviewer_provider,validator,validator_provider)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id""",
+                                          reviewer,reviewer_provider,validator,validator_provider,focus)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id""",
             (
                 payload.id,
                 project_id,
@@ -197,6 +199,7 @@ def start_review(
                 reviewer["provider"],
                 validator["model"],
                 validator["provider"],
+                payload.focus,
             ),
         ).fetchone()
         if inserted:
@@ -218,13 +221,18 @@ def start_review(
 
 
 @router.get("/reviews")
-def review_history(project_id: int, base: str, head: str):
+def review_history(project_id: int, branch: str | None = None):
     with connect() as db:
         ensure_project(db, project_id)
         return db.execute(
-            """SELECT id, base_sha, head_sha, status, created_at FROM branch_reviews
-               WHERE project_id=%s AND base=%s AND head=%s ORDER BY created_at DESC, id DESC""",
-            (project_id, base, head),
+            """SELECT id, base, head, head_sha, status, focus, created_at,
+                      jsonb_array_length(findings) AS findings_count,
+                      (SELECT count(*) FROM jsonb_array_elements(findings) AS item
+                       WHERE item->>'verdict'='confirmed') AS confirmed_count
+               FROM branch_reviews
+               WHERE project_id=%s AND (%s::text IS NULL OR head=%s OR base=%s)
+               ORDER BY created_at DESC, id DESC""",
+            (project_id, branch, branch, branch),
         ).fetchall()
 
 

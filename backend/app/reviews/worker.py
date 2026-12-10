@@ -96,7 +96,9 @@ def run_graph(db, review_id, status):
         with observe(
             "review.reviewer", kind="agent", provider=row["reviewer_provider"]
         ) as span:
-            findings = review_diff(row["diff"], passages, assignment("reviewer"))
+            findings = review_diff(
+                row["diff"], passages, assignment("reviewer"), row["focus"]
+            )
             record(span, output={"findings": len(findings)})
         db.execute(
             "UPDATE branch_reviews SET status='validating',findings=%s WHERE id=%s",

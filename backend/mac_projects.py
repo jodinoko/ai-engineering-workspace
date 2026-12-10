@@ -8,7 +8,13 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .git_code import SHA_PATTERN, branch_commit, code_snapshot
+from .git_code import (
+    SHA_PATTERN,
+    branch_commit,
+    code_snapshot,
+    commit_file,
+    directory_entries,
+)
 from .git_diff import branch_diff, branch_refs, repository_path
 from .knowledge_files import router as knowledge_router
 
@@ -49,6 +55,10 @@ class CodeSnapshot(Repository):
     sha: str = Field(pattern=SHA_PATTERN)
 
 
+class TreeLocation(CodeSnapshot):
+    path: str = Field(default="", max_length=4096)
+
+
 def registered_path(source: str) -> Path:
     path = repository_path(source)
     if str(path) != source:
@@ -66,14 +76,29 @@ def repository_snapshot(request: CodeSnapshot):
     return code_snapshot(registered_path(request.source), request.sha)
 
 
+@app.post("/code/tree")
+def repository_tree(request: TreeLocation):
+    return {
+        "sha": request.sha,
+        "entries": directory_entries(
+            registered_path(request.source), request.sha, request.path
+        ),
+    }
+
+
+@app.post("/code/file")
+def repository_file(request: TreeLocation):
+    return commit_file(registered_path(request.source), request.sha, request.path)
+
+
 @app.post("/inspect")
 def inspect_repository(repository: Repository):
     path = repository_path(repository.source)
     branches = []
-    for ref, (_, current) in branch_refs(path).items():
+    for ref, (sha, current) in branch_refs(path).items():
         _, group, name = ref.split("/", 2)
         branches.append(
-            {"name": name, "remote": group == "remotes", "current": current}
+            {"name": name, "remote": group == "remotes", "current": current, "sha": sha}
         )
     return {"path": str(path), "branches": branches}
 

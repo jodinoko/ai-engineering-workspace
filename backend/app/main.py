@@ -10,6 +10,7 @@ from .api.knowledge import router as knowledge_router
 from .api.model_settings import router as model_settings_router
 from .api.project_code import router as project_code_router
 from .api.project_reviews import router as project_reviews_router
+from .api.project_reviews import settings_router as review_settings_router
 from .api.projects import router as projects_router
 from .api.search import router as search_router
 from .code_index.worker import start_worker as start_code_worker
@@ -41,4 +42,5 @@ app.include_router(model_settings_router)
 app.include_router(projects_router)
 app.include_router(project_code_router)
 app.include_router(project_reviews_router)
+app.include_router(review_settings_router)
 app.include_router(search_router)

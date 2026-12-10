@@ -2,6 +2,10 @@ export function branchRef(branch) {
   return (branch.remote ? "refs/remotes/" : "refs/heads/") + branch.name;
 }
 
+export function refLabel(ref) {
+  return ref.replace(/^refs\/(heads|remotes)\//, "");
+}
+
 export function defaultBase(branches) {
   const refs = branches.map(branchRef);
   const fallback = branches.find((branch) => branch.current) ?? branches[0];

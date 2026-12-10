@@ -17,6 +17,8 @@ from .chat import generate
 from .projects import local_source
 
 router = APIRouter(prefix="/api/projects/{project_id}/code")
+Commit = Annotated[str, StringConstraints(pattern=SHA_PATTERN)]
+GitPath = Annotated[str, StringConstraints(max_length=4096)]
 Branch = Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 ANSWER_BYTES = 6400
 ANSWER_INSTRUCTIONS = (
@@ -65,7 +67,7 @@ def current_sha(project_id, branch):
 def check_sha(project_id, revision):
     if current_sha(project_id, revision.branch) != revision.sha:
         raise HTTPException(
-            409, "Ветка изменилась. Обновите состояние и проиндексируйте новый коммит."
+            409, "Ветка изменилась. Обновите проект и отправьте вопрос снова."
         )
 
 
@@ -83,9 +85,34 @@ def chat_assignment(db):
     ).fetchone()
 
 
+@router.get("/tree")
+def project_tree(project_id: int, sha: Commit, path: GitPath = ""):
+    return mac_request(
+        "code/tree",
+        {"source": local_source(project_id), "sha": sha, "path": path},
+        timeout=35,
+    )
+
+
+@router.get("/file")
+def project_file(project_id: int, sha: Commit, path: GitPath):
+    return mac_request(
+        "code/file",
+        {"source": local_source(project_id), "sha": sha, "path": path},
+        timeout=55,
+    )
+
+
 @router.get("/index")
-def index_status(project_id: int, branch: Annotated[Branch, Query()]):
-    sha = current_sha(project_id, branch)
+def index_status(
+    project_id: int, branch: Annotated[Branch, Query()], sha: Commit | None = None
+):
+    current = current_sha(project_id, branch)
+    if sha is not None and current != sha:
+        raise HTTPException(
+            409, "Ветка изменилась. Обновите проект и отправьте вопрос снова."
+        )
+    sha = current
     with connect() as db:
         model = embedding_model(db)
         snapshot = read_snapshot(db, project_id, sha, model)
